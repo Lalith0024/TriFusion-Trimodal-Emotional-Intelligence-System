@@ -15,6 +15,7 @@ This ensures the dashboard never crashes due to missing Redis.
 import os
 import json
 import logging
+import threading
 from typing import List, Optional
 
 logger = logging.getLogger(__name__)
@@ -22,6 +23,7 @@ logger = logging.getLogger(__name__)
 _redis_client_cached = None
 _redis_checked = False
 _memory_store = {}
+_memory_lock = threading.Lock()
 
 def _get_redis_client():
     """
@@ -69,9 +71,10 @@ def save_frame(session_id: str, frame_dict: dict, ttl_seconds: int = 3600) -> No
             logger.error(f"Redis write failed: {e}")
 
     # In-memory fallback
-    if key not in _memory_store:
-        _memory_store[key] = []
-    _memory_store[key].append(frame_dict)
+    with _memory_lock:
+        if key not in _memory_store:
+            _memory_store[key] = []
+        _memory_store[key].append(frame_dict)
 
 
 def get_frames(session_id: str) -> List[dict]:
@@ -91,7 +94,8 @@ def get_frames(session_id: str) -> List[dict]:
         except Exception as e:
             logger.error(f"Redis read failed: {e}")
 
-    return _memory_store.get(key, [])
+    with _memory_lock:
+        return list(_memory_store.get(key, []))
 
 
 def clear_session(session_id: str) -> None:
@@ -106,4 +110,5 @@ def clear_session(session_id: str) -> None:
         except Exception as e:
             logger.error(f"Redis delete failed: {e}")
 
-    _memory_store.pop(key, None)
+    with _memory_lock:
+        _memory_store.pop(key, None)

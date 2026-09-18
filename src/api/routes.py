@@ -42,7 +42,7 @@ def get_text_inference() -> TextInference:
     return _text_inference
 
 
-@router.post("/analyze", response_model=AgentResponse)
+@router.post("/analyze/text", response_model=AgentResponse)
 def analyze(request: AnalyzeRequest):
     """
     Run text emotion inference + WellnessAgent on a text input.
@@ -59,16 +59,19 @@ def analyze(request: AnalyzeRequest):
 
     # Use uniform distribution for vision/audio when called via REST
     uniform = {e: 1.0 / 8 for e in UNIFIED_EMOTIONS}
-    vision_result = {"probabilities": uniform, "dominant": "neutral", "confidence": 0.0}
-    audio_result  = {"probabilities": uniform, "dominant": "neutral", "confidence": 0.0}
+    vision_result = {"probabilities": uniform, "dominant": "unknown", "confidence": 0.0,
+                     "available": False, "quality": 0.0, "status": "unavailable"}
+    audio_result  = {"probabilities": uniform, "dominant": "unknown", "confidence": 0.0,
+                     "available": False, "quality": 0.0, "status": "unavailable"}
 
     # Build EmotionFrame for agent
     frame = EmotionFrame(
         dominant_emotion=text_result["dominant"],
         confidence=text_result["confidence"],
         incongruence_score=0.0,   # no multi-modal data via REST
-        vision=ModalityResult(dominant="neutral", confidence=0.0, probabilities=uniform),
-        audio=ModalityResult(dominant="neutral",  confidence=0.0, probabilities=uniform),
+        active_modalities=["text"],
+        vision=ModalityResult(**vision_result),
+        audio=ModalityResult(**audio_result),
         text=ModalityResult(
             dominant=text_result["dominant"],
             confidence=text_result["confidence"],
@@ -89,9 +92,12 @@ def analyze(request: AnalyzeRequest):
     modality_out = ModalityOutput(
         dominant=text_result["dominant"],
         confidence=text_result["confidence"],
-        probabilities=text_result["probabilities"]
+        probabilities=text_result["probabilities"],
+        available=text_result.get("available", True),
+        status=text_result.get("status", "valid"),
     )
-    uniform_out = ModalityOutput(dominant="neutral", confidence=0.0, probabilities=uniform)
+    uniform_out = ModalityOutput(dominant="unknown", confidence=0.0, probabilities=uniform,
+                                 available=False, status="unavailable")
 
     fusion_out = FusionOutput(
         dominant_emotion=text_result["dominant"],
@@ -111,6 +117,12 @@ def analyze(request: AnalyzeRequest):
         escalated=final_state.escalated,
         session_id=request.session_id
     )
+
+
+@router.post("/analyze", response_model=AgentResponse, deprecated=True, include_in_schema=False)
+def analyze_legacy(request: AnalyzeRequest):
+    """Backward-compatible alias; use /analyze/text for the honest contract."""
+    return analyze(request)
 
 
 @router.get("/health")

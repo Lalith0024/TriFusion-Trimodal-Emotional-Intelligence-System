@@ -35,6 +35,8 @@ class ModalityOutput(BaseModel):
     dominant:      str
     confidence:    float
     probabilities: Dict[str, float]
+    available:     bool = True
+    status:        str = "valid"
 
 
 class FusionOutput(BaseModel):
@@ -42,7 +44,7 @@ class FusionOutput(BaseModel):
     dominant_emotion:   str
     confidence:         float
     fused_probabilities:Dict[str, float]
-    incongruence_score: float
+    incongruence_score: Optional[float]
     incongruence_label: str
     vision:             ModalityOutput
     audio:              ModalityOutput

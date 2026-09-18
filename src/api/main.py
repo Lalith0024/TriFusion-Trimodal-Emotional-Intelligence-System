@@ -63,6 +63,7 @@ def health_check():
     """Root-level health endpoint for Docker / load-balancer liveness probes."""
     from src.pipeline.startup_validator import validate_checkpoints
     
+    from src.pipeline.startup_validator import inspect_checkpoints
     checkpoints_ok, missing = validate_checkpoints()
     simulation_mode = os.environ.get("SIMULATION_MODE", str("STREAMLIT_SERVER_PORT" in os.environ)).lower() in ("true", "1", "t")
     
@@ -72,6 +73,7 @@ def health_check():
         "version": "1.0.0",
         "checkpoints_loaded": checkpoints_ok,
         "missing_checkpoints": missing,
+        "checkpoint_report": inspect_checkpoints(),
         "simulation_mode": simulation_mode
     }
 
