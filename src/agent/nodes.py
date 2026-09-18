@@ -41,6 +41,8 @@ logger = logging.getLogger(__name__)
 _INCONGRUENCE_HIGH       = 0.7
 _ESCALATION_THRESHOLD    = 3   # consecutive high-incongruence frames
 _MAX_INTERVENTIONS       = 5   # stop generating after this many per session
+_MIN_CONFIDENCE          = 0.4
+_CRISIS_PHRASES = ("kill myself", "end my life", "suicide", "hurt myself")
 
 
 # ---------------------------------------------------------------------------
@@ -60,9 +62,22 @@ def emotion_router(state: AgentState) -> AgentState:
         state.routing_decision = "idle"
         return state
 
-    emotion      = state.current_frame.dominant_emotion
-    incongruence = state.current_frame.incongruence_score
+    frame = state.current_frame
+    emotion      = frame.dominant_emotion
+    incongruence = frame.incongruence_score or 0.0
     severity     = EMOTION_SEVERITY.get(emotion, 0)
+
+    normalized_text = frame.user_text.lower()
+    if any(phrase in normalized_text for phrase in _CRISIS_PHRASES):
+        state.routing_decision = "escalate"
+        return state
+
+    valid_modalities = [modality for modality in (frame.vision, frame.audio, frame.text)
+                        if modality.available and modality.quality >= 0.25]
+    if len(valid_modalities) < 2 or frame.confidence < _MIN_CONFIDENCE:
+        state.consecutive_high_incongruence = 0
+        state.routing_decision = "idle"
+        return state
 
     # Track consecutive high-incongruence frames
     if incongruence >= _INCONGRUENCE_HIGH:
@@ -76,9 +91,7 @@ def emotion_router(state: AgentState) -> AgentState:
         return state
 
     # Priority order: escalation → intervention → reinforce → neutral
-    if state.consecutive_high_incongruence >= _ESCALATION_THRESHOLD and severity >= 2:
-        state.routing_decision = "escalate"
-    elif severity >= 2 or incongruence >= _INCONGRUENCE_HIGH:
+    if severity >= 2 or incongruence >= _INCONGRUENCE_HIGH:
         state.routing_decision = "intervene"
     elif emotion in ("happy", "calm"):
         state.routing_decision = "reinforce"

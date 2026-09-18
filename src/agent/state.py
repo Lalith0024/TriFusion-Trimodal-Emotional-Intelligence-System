@@ -28,6 +28,9 @@ class ModalityResult(BaseModel):
     dominant:      str
     confidence:    float
     probabilities: Dict[str, float]
+    available:     bool = True
+    quality:       float = 1.0
+    status:        str = "valid"
 
 
 class EmotionFrame(BaseModel):
@@ -38,7 +41,8 @@ class EmotionFrame(BaseModel):
     timestamp:          str = Field(default_factory=lambda: datetime.now().isoformat())
     dominant_emotion:   str
     confidence:         float
-    incongruence_score: float
+    incongruence_score: Optional[float] = None
+    active_modalities:  List[str] = Field(default_factory=list)
     vision:             ModalityResult
     audio:              ModalityResult
     text:               ModalityResult
