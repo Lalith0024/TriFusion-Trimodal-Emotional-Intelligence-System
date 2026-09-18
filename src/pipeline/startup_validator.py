@@ -1,35 +1,68 @@
 import os
 import logging
-from typing import List, Tuple
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Tuple
 
 logger = logging.getLogger(__name__)
 
-def validate_checkpoints() -> Tuple[bool, List[str]]:
-    """
-    Checks if all required model checkpoints exist.
-    Returns (True, []) if all are present, or (False, [missing_paths]) if any are missing.
-    """
-    required_paths = [
-        os.getenv("VISION_MODEL_PATH", "models/vision/efficientnet_fer2013.pth"),
-        # AUDIO_MODEL_PATH is a directory for wav2vec2, check if dir exists and isn't empty
-        os.getenv("AUDIO_MODEL_PATH", "models/audio/wav2vec2_ravdess"),
-        # TEXT_MODEL_PATH is a directory for roberta
-        os.getenv("TEXT_MODEL_PATH", "models/text/roberta_goemotions"),
-        os.getenv("FUSION_MODEL_PATH", "models/fusion/fusion_mlp.pth")
-    ]
-    
-    missing = []
-    for path in required_paths:
-        if not os.path.exists(path):
-            missing.append(path)
-        elif os.path.isdir(path):
-            # If it's a directory (like for HF models), ensure it's not empty/just gitkeep
-            files = [f for f in os.listdir(path) if f != ".gitkeep"]
-            if not files:
-                missing.append(path)
+@dataclass(frozen=True)
+class CheckpointSpec:
+    env_name: str
+    default_path: str
+    directory: bool = False
+    required_any: Tuple[Tuple[str, ...], ...] = ()
 
-    if missing:
-        for p in missing:
-            logger.warning(f"Missing model checkpoint: {p}. Will use fallback/random init if available.")
-        
-    return True, []
+
+CHECKPOINT_SPECS: Dict[str, CheckpointSpec] = {
+    "vision": CheckpointSpec("VISION_MODEL_PATH", "models/vision/efficientnet_fer2013.pth"),
+    "audio": CheckpointSpec(
+        "AUDIO_MODEL_PATH", "models/audio/wav2vec2_ravdess", directory=True,
+        required_any=(("config.json",), ("model.safetensors", "pytorch_model.bin"),
+                      ("preprocessor_config.json", "processor_config.json")),
+    ),
+    "text": CheckpointSpec(
+        "TEXT_MODEL_PATH", "models/text/roberta_goemotions", directory=True,
+        required_any=(("config.json",), ("model.safetensors", "pytorch_model.bin"),
+                      ("tokenizer.json", "tokenizer_config.json")),
+    ),
+    "fusion": CheckpointSpec("FUSION_MODEL_PATH", "models/fusion/fusion_mlp.pth"),
+}
+
+
+def _validate_path(path: Path, spec: CheckpointSpec) -> List[str]:
+    if not path.exists():
+        return [str(path)]
+    if not spec.directory:
+        return [] if path.is_file() and path.stat().st_size > 0 else [str(path)]
+    if not path.is_dir():
+        return [str(path)]
+
+    missing = []
+    for alternatives in spec.required_any:
+        if not any((path / filename).is_file() for filename in alternatives):
+            missing.append(f"{path}/({'|'.join(alternatives)})")
+    return missing
+
+
+def inspect_checkpoints() -> Dict[str, dict]:
+    """Inspect intended trained checkpoints without loading model libraries."""
+    report = {}
+    for modality, spec in CHECKPOINT_SPECS.items():
+        requested = os.getenv(spec.env_name, spec.default_path)
+        missing = _validate_path(Path(requested), spec)
+        report[modality] = {
+            "requested_source": requested,
+            "trained_checkpoint_ready": not missing,
+            "missing": missing,
+        }
+    return report
+
+
+def validate_checkpoints() -> Tuple[bool, List[str]]:
+    """Validate every intended trained checkpoint, including required files."""
+    report = inspect_checkpoints()
+    missing = [item for entry in report.values() for item in entry["missing"]]
+    for item in missing:
+        logger.warning("Missing or incomplete model checkpoint requirement: %s", item)
+    return len(missing) == 0, missing
