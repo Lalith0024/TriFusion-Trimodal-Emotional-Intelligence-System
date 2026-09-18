@@ -25,7 +25,10 @@ from torchvision import transforms
 from src.vision.emotion_model import FacialEmotionNet
 from src.vision.face_detector import FaceDetector
 from config.emotions import FER2013_LABELS, UNIFIED_EMOTIONS
+from src.pipeline.model_status import ModelStatus
 import logging
+import time
+from src.pipeline.result_contract import unavailable_result
 
 logger = logging.getLogger(__name__)
 
@@ -52,14 +55,21 @@ class VisionInference:
             self.device = torch.device("cpu")
         self.model = FacialEmotionNet(pretrained=True).to(self.device)
 
-        if model_path and os.path.exists(model_path):
-            self.model.load_state_dict(torch.load(model_path, map_location=self.device))
-            logger.info(f"Vision model loaded from {model_path}")
-        else:
-            logger.warning("No vision checkpoint found — using random weights (UI demo mode).")
+        if not model_path or not os.path.isfile(model_path):
+            raise FileNotFoundError(
+                f"Vision checkpoint is required for live inference: {model_path}"
+            )
+        self.model.load_state_dict(
+            torch.load(model_path, map_location=self.device, weights_only=True)
+        )
+        logger.info("Vision model loaded from %s", model_path)
 
         self.model.eval()
         self.face_detector = FaceDetector()
+        self.status = ModelStatus(
+            modality="vision", requested_source=model_path, loaded_source=model_path,
+            mode="trained", label_count=len(FER2013_LABELS), device=str(self.device), ready=True,
+        )
 
     def predict(self, frame: np.ndarray) -> dict:
         """
@@ -77,17 +87,27 @@ class VisionInference:
               "bbox":           dict | None
             }
         """
+        captured_at = time.time()
+        started = time.perf_counter()
         face_crop, bbox_info = self.face_detector.detect_and_crop(frame)
 
         # No face → return uniform distribution so fusion can still run
         if face_crop is None:
-            return {
-                "probabilities": {e: 1.0 / 8 for e in UNIFIED_EMOTIONS},
-                "dominant": "neutral",
-                "confidence": 0.0,
-                "face_detected": False,
-                "bbox": None
-            }
+            return unavailable_result(
+                "no_face", captured_at=captured_at, face_detected=False, bbox=None,
+                input_quality={"status": "no_face", "brightness": None, "blur": None,
+                               "face_area_ratio": 0.0},
+            )
+
+        gray = cv2.cvtColor(face_crop, cv2.COLOR_BGR2GRAY)
+        brightness = float(np.mean(gray))
+        blur = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+        frame_area = max(1, frame.shape[0] * frame.shape[1])
+        face_ratio = float((bbox_info["w"] * bbox_info["h"]) / frame_area)
+        quality = min(1.0, face_ratio / 0.15)
+        quality *= min(1.0, blur / 100.0)
+        if brightness < 45 or brightness > 220:
+            quality *= 0.5
 
         # BGR (cv2) → RGB PIL → ImageNet-normalised tensor
         face_rgb = cv2.cvtColor(face_crop, cv2.COLOR_BGR2RGB)
@@ -116,7 +136,18 @@ class VisionInference:
             "dominant":      dominant,
             "confidence":    confidence,
             "face_detected": True,
-            "bbox":          bbox_info
+            "bbox":          bbox_info,
+            "status":        "valid" if quality >= 0.25 else "low_quality",
+            "available":     quality >= 0.25,
+            "quality":       round(quality, 3),
+            "model_reliability": 1.0,
+            "reason":        None if quality >= 0.25 else "poor_face_quality",
+            "input_quality": {"status": "ready" if quality >= 0.25 else "poor_quality",
+                              "brightness": round(brightness, 1), "blur": round(blur, 1),
+                              "face_area_ratio": round(face_ratio, 3)},
+            "captured_at": captured_at,
+            "published_at": time.time(),
+            "latency_ms": round((time.perf_counter() - started) * 1000, 2),
         }
 
     def close(self):

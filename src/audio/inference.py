@@ -21,7 +21,10 @@ import torch
 import numpy as np
 from transformers import AutoFeatureExtractor, Wav2Vec2ForSequenceClassification
 from config.emotions import RAVDESS_LABELS, UNIFIED_EMOTIONS
+from src.pipeline.model_status import ModelStatus
 import logging
+import time
+from src.pipeline.result_contract import audio_quality, normalize_audio, unavailable_result
 
 logger = logging.getLogger(__name__)
 
@@ -67,31 +70,40 @@ class AudioInference:
 
 
         model_src = target_path if is_valid_local else fallback_model
-        logger.info(f"Loading audio model from: {model_src} (absolute path: {os.path.abspath(model_src)})")
+        loaded_src = model_src
+        logger.info("Loading audio model from: %s", model_src)
 
-        # Load processor (auto-populating target_path if local directory was missing files)
         try:
             self.processor = AutoFeatureExtractor.from_pretrained(model_src)
         except Exception as e:
-            logger.warning(f"Failed to load processor from {model_src} ({e}). Falling back to {fallback_model}.")
+            if model_src == fallback_model:
+                raise RuntimeError(f"Audio fallback processor could not be loaded: {e}") from e
+            logger.warning("Failed to load audio processor from %s; using %s", model_src, fallback_model)
             self.processor = AutoFeatureExtractor.from_pretrained(fallback_model)
-            if target_path and os.path.isdir(target_path):
-                try:
-                    self.processor.save_pretrained(target_path)
-                    logger.info(f"Auto-populated preprocessor_config.json in {target_path}")
-                except Exception as save_err:
-                    logger.debug(f"Could not auto-save processor: {save_err}")
+            loaded_src = fallback_model
 
-        # Load model (auto-populating target_path if local directory was missing files)
         try:
-            self.model = Wav2Vec2ForSequenceClassification.from_pretrained(model_src).to(self.device)
+            self.model = Wav2Vec2ForSequenceClassification.from_pretrained(loaded_src).to(self.device)
         except Exception as e:
-            logger.warning(f"Failed to load model from {model_src} ({e}). Falling back to {fallback_model}.")
+            if loaded_src == fallback_model:
+                raise RuntimeError(f"Audio fallback model could not be loaded: {e}") from e
+            logger.warning("Failed to load audio model from %s; using %s", loaded_src, fallback_model)
             self.model = Wav2Vec2ForSequenceClassification.from_pretrained(fallback_model).to(self.device)
+            self.processor = AutoFeatureExtractor.from_pretrained(fallback_model)
+            loaded_src = fallback_model
 
         self.model.eval()
-
-
+        label_count = int(getattr(self.model.config, "num_labels", len(self.model.config.id2label)))
+        is_fallback = loaded_src == fallback_model
+        self.status = ModelStatus(
+            modality="audio", requested_source=model_path or "", loaded_source=loaded_src,
+            mode="fallback" if is_fallback else "trained", label_count=label_count,
+            device=str(self.device), ready=True,
+            warning=(
+                "Fallback audio model exposes four emotion classes; unsupported emotions remain unavailable."
+                if is_fallback else None
+            ),
+        )
 
     def predict(self, waveform: np.ndarray, sample_rate: int = 16000) -> dict:
         """
@@ -108,7 +120,13 @@ class AudioInference:
               "confidence":    float
             }
         """
-        # Processor normalises the raw waveform (zero-mean, unit-var)
+        captured_at = time.time()
+        started = time.perf_counter()
+        waveform = normalize_audio(waveform)
+        quality_info = audio_quality(waveform)
+        if quality_info["status"] == "silence":
+            return unavailable_result("silence", captured_at=captured_at, input_quality=quality_info)
+
         inputs = self.processor(
             waveform,
             sampling_rate=sample_rate,
@@ -142,13 +160,22 @@ class AudioInference:
                 elif label == "ang": label = "angry"
                 elif label == "sad": label = "sad"
                 
-                unified = label if label in UNIFIED_EMOTIONS else "neutral"
-                probabilities[unified] += float(probs[i] if probs.ndim > 0 else probs)
+                if label in UNIFIED_EMOTIONS:
+                    probabilities[label] += float(probs[i] if probs.ndim > 0 else probs)
 
         dominant = max(probabilities, key=probabilities.get)
 
         return {
             "probabilities": probabilities,
             "dominant":      dominant,
-            "confidence":    probabilities[dominant]
+            "confidence":    probabilities[dominant],
+            "status":        "valid" if quality_info["quality"] >= 0.25 else "low_quality",
+            "available":     quality_info["quality"] >= 0.25,
+            "quality":       quality_info["quality"],
+            "model_reliability": 0.65 if self.status.mode == "fallback" else 1.0,
+            "reason":        None if quality_info["quality"] >= 0.25 else quality_info["status"],
+            "input_quality": quality_info,
+            "captured_at": captured_at,
+            "published_at": time.time(),
+            "latency_ms": round((time.perf_counter() - started) * 1000, 2),
         }
