@@ -73,6 +73,26 @@ if _is_simulation:
     </div>
     """, unsafe_allow_html=True)
 
+runtime_statuses = pipeline.get_latest().get("model_statuses", {})
+if runtime_statuses:
+    fallback_names = [name for name, status in runtime_statuses.items() if status.get("mode") == "fallback"]
+    if fallback_names:
+        st.warning(
+            "Development mode: supported fallback models are active for "
+            + ", ".join(fallback_names)
+            + ". Their label coverage differs from the intended trained checkpoints."
+        )
+    with st.expander("Runtime model identity", expanded=False):
+        for name, status in runtime_statuses.items():
+            source = status.get("loaded_source") or "not loaded"
+            st.code(
+                f"{name.upper():7} {status.get('mode', 'unknown'):10} "
+                f"labels={status.get('label_count', 0):2} device={status.get('device', 'n/a')}\n{source}",
+                language=None,
+            )
+            if status.get("warning"):
+                st.caption(status["warning"])
+
 
 col_left, col_right = st.columns([3, 2], gap="large")
 
@@ -120,6 +140,7 @@ with col_left:
         st.session_state.session_running = True
         st.session_state.start_time = time.time()
         st.session_state.timeline_data = []
+        st.session_state.session_id = pipeline.session_id
     elif not ctx.state.playing and pipeline.running:
         pipeline.stop()
         st.session_state.session_running = False
@@ -133,6 +154,7 @@ with col_left:
         t_res   = data.get("text",    {})
         f_res   = data.get("fusion",  {})
         fps     = data.get("fps",     0.0)
+        metrics = data.get("metrics", {})
         elapsed = time.time() - (st.session_state.start_time or time.time())
         mins = int(elapsed // 60)
         secs = int(elapsed % 60)
@@ -183,7 +205,8 @@ with col_left:
             dom_emotion = f_res.get("dominant_emotion", "neutral")
             confidence  = f_res.get("confidence", 0.0)
             dom_color   = _color(dom_emotion)
-            inc_score   = f_res.get("incongruence_score", 0.0)
+            inc_score   = f_res.get("incongruence_score")
+            inc_display = f"{inc_score:.0%}" if inc_score is not None else "N/A"
 
             st.markdown(f"""
             <div class="metric-card" style="border-color:{dom_color}44; padding:1.2rem 1.6rem;">
@@ -203,7 +226,7 @@ with col_left:
                     <div>
                         <span style="color:#64748b; font-size:0.72rem;">INCONGRUENCE</span><br>
                         <span style="color:#e2e8f0; font-weight:600;">
-                            {inc_score:.0%}
+                            {inc_display}
                         </span>
                     </div>
                 </div>
@@ -233,6 +256,15 @@ with col_left:
                         <div style="color:#64748b; font-size:0.75rem; margin-top:3px;">idle</div>
                     </div>
                     """, unsafe_allow_html=True)
+                elif not result.get("available", False):
+                    reason = result.get("reason") or result.get("status", "unavailable")
+                    st.markdown(f"""
+                    <div class="metric-card">
+                        <div class="modality-label">{icon} {label}</div>
+                        <div style="font-weight:700; color:#94a3b8; font-size:1rem;">UNAVAILABLE</div>
+                        <div style="color:#64748b; font-size:0.75rem; margin-top:3px;">{reason.replace('_', ' ')}</div>
+                    </div>
+                    """, unsafe_allow_html=True)
                 else:
                     dom  = result.get("dominant", "neutral")
                     conf = result.get("confidence", 0.0)
@@ -251,6 +283,19 @@ with col_left:
         _render_badge(badge_c1, "👁",  "FACE",  v_res, "live")
         _render_badge(badge_c2, "🎤", "VOICE", a_res, "calibrating")
         _render_badge(badge_c3, "💬", "TEXT",  t_res, "listening")
+
+        with st.expander("Developer diagnostics", expanded=False):
+            rates = metrics.get("rates_hz", {})
+            latencies = metrics.get("average_latency_ms", {})
+            st.json({
+                "capture_fps": rates.get("capture", 0.0),
+                "vision_fps": rates.get("vision", 0.0),
+                "audio_updates_per_second": rates.get("audio", 0.0),
+                "text_updates_per_second": rates.get("text", 0.0),
+                "fusion_updates_per_second": rates.get("fusion", 0.0),
+                "average_latency_ms": latencies,
+                "skipped_or_invalid": metrics.get("counters", {}),
+            })
 
     sync_left()
 
@@ -279,7 +324,7 @@ with col_right:
 
         st.markdown("### 📊 Incongruence Meter")
         if st.session_state.session_running and f_res:
-            render_incongruence_meter(f_res.get("incongruence_score", 0.0))
+            render_incongruence_meter(f_res.get("incongruence_score"))
         else:
             render_incongruence_meter(0.0)
 

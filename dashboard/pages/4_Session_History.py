@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 import streamlit as st
 import plotly.graph_objects as go
 import json
+from datetime import datetime
 from dashboard.components.sidebar import render_sidebar
 
 render_sidebar()
@@ -28,7 +29,7 @@ if not timeline_data:
         from src.utils.redis_client import get_frames
         col_id, col_btn = st.columns([3, 1])
         with col_id:
-            session_id = st.text_input("Session ID", value="default",
+            session_id = st.text_input("Session ID", value=st.session_state.get("session_id", ""),
                                        placeholder="Enter session ID to view")
         with col_btn:
             st.markdown("<br>", unsafe_allow_html=True)
@@ -40,13 +41,13 @@ if not timeline_data:
             timeline_data = [
                 {
                     "tick":    i,
-                    "time":    f.get("timestamp", "")[-8:],
-                    "face":    f.get("confidence", 0.0),
-                    "voice":   f.get("confidence", 0.0),
-                    "text":    f.get("confidence", 0.0),
-                    "fusion":  f.get("confidence", 0.0),
-                    "inc":     f.get("incongruence_score", 0.0),
-                    "emotion": f.get("dominant_emotion", "neutral"),
+                    "time":    datetime.fromtimestamp(f.get("timestamp", 0)).strftime("%H:%M:%S"),
+                    "face":    f.get("vision", {}).get("confidence", 0.0),
+                    "voice":   f.get("audio", {}).get("confidence", 0.0),
+                    "text":    f.get("text", {}).get("confidence", 0.0),
+                    "fusion":  f.get("fusion", {}).get("confidence", 0.0),
+                    "inc":     f.get("fusion", {}).get("disagreement_score"),
+                    "emotion": f.get("fusion", {}).get("dominant_emotion", "unknown"),
                 }
                 for i, f in enumerate(frames)
             ]
@@ -76,15 +77,16 @@ if not timeline_data:
 
 # ── Summary metrics ────────────────────────────────────────────────────────────
 tl = timeline_data
-avg_inc   = sum(d["inc"] for d in tl) / len(tl)
+valid_inc = [d["inc"] for d in tl if d.get("inc") is not None]
+avg_inc   = sum(valid_inc) / len(valid_inc) if valid_inc else None
 emotions  = [d["emotion"] for d in tl]
 dominant  = max(set(emotions), key=emotions.count)
-high_inc  = sum(1 for d in tl if d["inc"] > 0.7)
+high_inc  = sum(1 for d in tl if d.get("inc") is not None and d["inc"] > 0.7)
 duration  = tl[-1]["time"] if tl else "00:00"
 
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("Session Duration", duration)
-m2.metric("Avg Incongruence", f"{avg_inc:.2f}")
+m2.metric("Avg Disagreement", f"{avg_inc:.2f}" if avg_inc is not None else "N/A")
 m3.metric("Dominant Emotion", dominant.capitalize())
 m4.metric("High-Inc Frames",  high_inc)
 
@@ -118,8 +120,8 @@ fig_conf.update_layout(
 st.plotly_chart(fig_conf, width="stretch", config={"displayModeBar": False})
 
 # ── Incongruence over time with threshold bands ────────────────────────────────
-st.markdown("### 🔀 Incongruence Score Over Time")
-inc_vals = [d["inc"] for d in tl]
+st.markdown("### 🔀 Cross-Modal Disagreement Over Time")
+inc_vals = [d["inc"] if d.get("inc") is not None else None for d in tl]
 fig_inc = go.Figure()
 # Threshold bands
 fig_inc.add_hrect(y0=0.0, y1=0.3, fillcolor="rgba(34,197,94,0.05)",  line_width=0)
@@ -131,7 +133,7 @@ for y, color, label in [(0.3, "#f59e0b", "moderate"), (0.7, "#ef4444", "high")]:
                       annotation_text=label, annotation_position="right",
                       annotation_font_color=color, annotation_font_size=10)
 fig_inc.add_trace(go.Scatter(
-    x=times, y=inc_vals, name="Incongruence",
+    x=times, y=inc_vals, name="Disagreement",
     line=dict(color="#ef4444", width=2),
     fill="tozeroy", fillcolor="rgba(239,68,68,0.08)",
     mode="lines",
@@ -185,7 +187,7 @@ with st.expander("📋 Raw Timeline Data"):
         "Voice Conf":   f"{d['voice']:.1%}",
         "Text Conf":    f"{d['text']:.1%}",
         "Fusion Conf":  f"{d['fusion']:.1%}",
-        "Incongruence": f"{d['inc']:.2f}",
+        "Disagreement": f"{d['inc']:.2f}" if d.get("inc") is not None else "N/A",
     } for d in tl])
     st.dataframe(df, width="stretch", hide_index=True)
 

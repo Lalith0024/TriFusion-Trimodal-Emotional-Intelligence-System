@@ -32,7 +32,7 @@ SCENARIOS = [
         "id": 1,
         "title": "The Hidden Stress",
         "emoji": "😐",
-        "description": "User appears neutral, speaks calmly, but words carry underlying anxiety. Classic suppression pattern found in high-pressure work environments.",
+        "description": "The modalities differ substantially. This may reflect ambiguity, context, model error, or a genuine difference between expression and words; it is not proof of suppression.",
         "face":  {"neutral": 0.48, "fearful": 0.22, "sad": 0.12, "angry": 0.08, "happy": 0.04, "surprised": 0.03, "disgusted": 0.02, "calm": 0.01},
         "voice": {"neutral": 0.35, "calm": 0.28, "fearful": 0.18, "sad": 0.10, "happy": 0.05, "angry": 0.03, "surprised": 0.01, "disgusted": 0.00},
         "text":  {"neutral": 0.52, "happy": 0.21, "calm": 0.14, "surprised": 0.05, "sad": 0.04, "fearful": 0.02, "angry": 0.01, "disgusted": 0.01},
@@ -47,7 +47,7 @@ SCENARIOS = [
         "id": 2,
         "title": "Genuine Happiness",
         "emoji": "😊",
-        "description": "All three modalities aligned on joy. Low incongruence. This is what authentic positive emotion looks like — face, voice, and words all telling the same story.",
+        "description": "All three example modalities lean toward joy, producing low cross-modal disagreement.",
         "face":  {"happy": 0.72, "calm": 0.10, "surprised": 0.08, "neutral": 0.05, "fearful": 0.02, "sad": 0.01, "angry": 0.01, "disgusted": 0.01},
         "voice": {"happy": 0.68, "calm": 0.14, "neutral": 0.10, "surprised": 0.05, "fearful": 0.01, "sad": 0.01, "angry": 0.01, "disgusted": 0.00},
         "text":  {"happy": 0.75, "calm": 0.09, "neutral": 0.08, "surprised": 0.04, "fearful": 0.02, "sad": 0.01, "angry": 0.01, "disgusted": 0.00},
@@ -60,9 +60,9 @@ SCENARIOS = [
     },
     {
         "id": 3,
-        "title": "Masked Fear",
+        "title": "Conflicting Fear Signals",
         "emoji": "😬",
-        "description": "The most dangerous pattern. Face and voice both showing fear while words assert everything is fine. High incongruence triggers escalation protocol.",
+        "description": "Face and voice examples lean fearful while text leans positive. The system should report high disagreement and offer a low-risk check-in, not infer hidden fear or trigger crisis escalation.",
         "face":  {"fearful": 0.61, "sad": 0.18, "neutral": 0.10, "angry": 0.05, "disgusted": 0.03, "happy": 0.01, "surprised": 0.01, "calm": 0.01},
         "voice": {"fearful": 0.52, "neutral": 0.22, "calm": 0.12, "sad": 0.08, "angry": 0.04, "happy": 0.01, "surprised": 0.01, "disgusted": 0.00},
         "text":  {"happy": 0.58, "neutral": 0.24, "calm": 0.11, "surprised": 0.04, "fearful": 0.02, "sad": 0.01, "angry": 0.00, "disgusted": 0.00},
@@ -70,14 +70,14 @@ SCENARIOS = [
         "fused_dominant": "fearful",
         "fused_confidence": 0.68,
         "user_said": "I'm fine. Everything is totally fine. Please don't worry about me.",
-        "agent_intervention": "escalation",
-        "agent_response": "I notice you're working hard to hold things together right now — and I want you to know that takes courage.\n\nIf you're carrying something difficult, you don't have to carry it alone. These are available 24/7:\n\n📞 **iCall India:** 9152987821\n📞 **Vandrevala Foundation:** 1860-2662-345\n\nYou reached out. That matters.",
+        "agent_intervention": "gentle_check_in",
+        "agent_response": "The signals in this example do not fully agree. That can happen for many reasons, including noise or mixed feelings. Would you like to pause for a short grounding exercise?",
     },
     {
         "id": 4,
-        "title": "Suppressed Anger",
+        "title": "Conflicting Anger Signals",
         "emoji": "😤",
-        "description": "Face and voice registering anger but words staying controlled and neutral. Common in professional settings where direct expression isn't acceptable.",
+        "description": "Face and voice examples lean angry while text stays neutral. This demonstrates disagreement only; context is required before interpreting why.",
         "face":  {"angry": 0.58, "disgusted": 0.18, "neutral": 0.12, "sad": 0.06, "fearful": 0.03, "surprised": 0.02, "happy": 0.01, "calm": 0.00},
         "voice": {"angry": 0.44, "neutral": 0.28, "disgusted": 0.14, "fearful": 0.07, "sad": 0.04, "happy": 0.01, "calm": 0.01, "surprised": 0.01},
         "text":  {"neutral": 0.61, "sad": 0.14, "calm": 0.10, "happy": 0.07, "fearful": 0.04, "angry": 0.02, "disgusted": 0.01, "surprised": 0.01},
@@ -110,7 +110,7 @@ with col_l:
 
     inc = scenario["incongruence"]
     inc_color = "#22c55e" if inc < 0.3 else ("#f59e0b" if inc < 0.7 else "#ef4444")
-    inc_label = "ALIGNED" if inc < 0.3 else ("MODERATE" if inc < 0.7 else "HIGH — MASKING DETECTED")
+    inc_label = "ALIGNED" if inc < 0.3 else ("MODERATE" if inc < 0.7 else "HIGH DISAGREEMENT")
 
     st.markdown(f"""
     <div class="metric-card" style="margin-bottom:0.8rem;">
