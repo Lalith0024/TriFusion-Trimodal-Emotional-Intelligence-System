@@ -5,29 +5,8 @@ Consistent sidebar rendered on every dashboard page.
 Shows real-time model file presence so the user knows which weights are ready.
 """
 
-import os
 import streamlit as st
-
-# Canonical paths for each trained model artifact
-_MODEL_PATHS = {
-    "Vision (EfficientNet)":  "models/vision/efficientnet_fer2013.pth",
-    "Audio (Wav2Vec2)":       "models/audio/wav2vec2_ravdess",
-    "Text (RoBERTa)":         "models/text/roberta_goemotions",
-    "Fusion MLP":             "models/fusion/fusion_mlp.pth",
-}
-
-
-def _model_status(name: str, path: str) -> tuple[str, str]:
-    """Return (icon, label) for the model at `path`."""
-    exists = os.path.exists(path)
-    if exists:
-        return ("✓", "Ready")
-    
-    # Audio and Text have HuggingFace community fallbacks, so they are always ready
-    if "Audio" in name or "Text" in name:
-        return ("✓", "Ready (Community Fallback)")
-        
-    return ("○", "Not trained")
+from src.pipeline.startup_validator import inspect_checkpoints
 
 
 def render_sidebar():
@@ -73,16 +52,16 @@ def render_sidebar():
             unsafe_allow_html=True
         )
 
-        all_ready = True
-        for name, path in _MODEL_PATHS.items():
-            icon, label = _model_status(name, path)
-            color        = "#22c55e" if icon == "✓" else "#64748b"
-            if icon != "✓":
-                all_ready = False
+        names = {"vision": "Vision", "audio": "Audio", "text": "Text", "fusion": "Fusion"}
+        for modality, status in inspect_checkpoints().items():
+            ready = status["trained_checkpoint_ready"]
+            icon = "✓" if ready else "△"
+            label = "trained artifact" if ready else "fallback / unavailable"
+            color = "#22c55e" if ready else "#f59e0b"
             st.markdown(
                 f"<div style='display:flex; justify-content:space-between; "
                 f"align-items:center; margin-bottom:5px; font-size:0.78rem;'>"
-                f"<span style='color:#94a3b8;'>{name}</span>"
+                f"<span style='color:#94a3b8;'>{names[modality]}</span>"
                 f"<span style='color:{color}; font-family:Space Mono,monospace; "
                 f"font-size:0.7rem;'>{icon} {label}</span>"
                 f"</div>",

@@ -14,13 +14,16 @@ import streamlit as st
 from src.fusion.incongruence import get_incongruence_label
 
 
-def render_incongruence_meter(score: float):
+def render_incongruence_meter(score: float | None):
     """
     Render the incongruence meter for the given score.
 
     Args:
         score: Float in [0.0, 1.0] from compute_incongruence().
     """
+    if score is None:
+        st.info("Cross-modal disagreement needs at least two valid, fresh modalities.")
+        return
     label, color = get_incongruence_label(score)
     pct = int(score * 100)
 
@@ -51,7 +54,7 @@ def render_incongruence_meter(score: float):
         <span style="color:#64748b; font-size:0.72rem;">0 — Aligned</span>
         <span style="color:{color}; font-size:0.88rem; font-weight:700;
                      font-family:'Space Mono',monospace;">{pct}%</span>
-        <span style="color:#64748b; font-size:0.72rem;">100 — Masking</span>
+        <span style="color:#64748b; font-size:0.72rem;">100 — High disagreement</span>
     </div>
     """, unsafe_allow_html=True)
 
