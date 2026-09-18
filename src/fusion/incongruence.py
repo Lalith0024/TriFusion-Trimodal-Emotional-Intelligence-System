@@ -53,11 +53,7 @@ def _symmetric_kl(p: np.ndarray, q: np.ndarray) -> float:
     return float((kl_pq + kl_qp) / 2.0)
 
 
-def compute_incongruence(
-    vision_probs: Dict[str, float],
-    audio_probs:  Dict[str, float],
-    text_probs:   Dict[str, float]
-) -> float:
+def compute_incongruence(*probability_sets: Dict[str, float]) -> float:
     """
     Compute the normalised incongruence score across three modality distributions.
 
@@ -80,15 +76,14 @@ def compute_incongruence(
         arr = arr + eps              # ensure strictly positive
         return arr / arr.sum()       # normalise to sum-1
 
-    p_v = to_array(vision_probs)
-    p_a = to_array(audio_probs)
-    p_t = to_array(text_probs)
-
-    kl_va = _symmetric_kl(p_v, p_a)
-    kl_vt = _symmetric_kl(p_v, p_t)
-    kl_at = _symmetric_kl(p_a, p_t)
-
-    avg_kl = (kl_va + kl_vt + kl_at) / 3.0
+    arrays = [to_array(probs) for probs in probability_sets]
+    if len(arrays) < 2:
+        return 0.0
+    pair_scores = [
+        _symmetric_kl(arrays[i], arrays[j])
+        for i in range(len(arrays)) for j in range(i + 1, len(arrays))
+    ]
+    avg_kl = sum(pair_scores) / len(pair_scores)
 
     # Clamp to [0, 1] after normalisation
     return float(min(avg_kl / _MAX_KL_8CLASS, 1.0))
@@ -106,4 +101,4 @@ def get_incongruence_label(score: float) -> Tuple[str, str]:
     elif score < 0.7:
         return "MODERATE", "#f59e0b"       # amber
     else:
-        return "HIGH — MASKING DETECTED", "#ef4444"   # red
+        return "HIGH DISAGREEMENT", "#ef4444"   # red

@@ -15,21 +15,15 @@ Graceful degradation:
   particularly meaningful until the model is trained.
 """
 
-import os
-import torch
-import numpy as np
-from typing import Optional
+import math
+import time
 
-from src.fusion.fusion_model import FusionMLP
 from src.fusion.incongruence import compute_incongruence, get_incongruence_label
 from config.emotions import UNIFIED_EMOTIONS
+from src.pipeline.model_status import ModelStatus
 import logging
 
 logger = logging.getLogger(__name__)
-
-# Canonical 7-dim ordering for vision (FER2013, no "calm")
-_VISION_EMOTIONS_7 = ["angry", "disgusted", "fearful", "happy", "sad", "surprised", "neutral"]
-
 
 class FusionInference:
     """
@@ -38,27 +32,26 @@ class FusionInference:
     """
 
     def __init__(self, fusion_model_path: str = None):
-        if torch.cuda.is_available():
-            self.device = torch.device("cuda")
-        elif torch.backends.mps.is_available():
-            self.device = torch.device("mps")
-        else:
-            self.device = torch.device("cpu")
-        self.model  = FusionMLP().to(self.device)
+        # The legacy MLP was trained on synthetic, always-present inputs. It is
+        # retained as an artifact, but not used for live decisions until it has
+        # a synchronized evaluation report and a missing-modality contract.
+        self.status = ModelStatus(
+            modality="fusion", requested_source=fusion_model_path,
+            loaded_source="reliability-weighted-v1", mode="deterministic",
+            label_count=len(UNIFIED_EMOTIONS), device="cpu", ready=True,
+            warning="Legacy synthetic-data MLP is not used for live decisions.",
+        )
 
-        if fusion_model_path and os.path.exists(fusion_model_path):
-            self.model.load_state_dict(torch.load(fusion_model_path, map_location=self.device))
-            logger.info(f"FusionMLP loaded from {fusion_model_path}")
-        else:
-            logger.warning("No fusion checkpoint found — using random weights (demo mode).")
-
-        self.model.eval()
-
-    def _probs_to_tensor(self, probs_dict: dict, keys: list) -> torch.Tensor:
-        """Convert a probability dict → ordered float32 tensor."""
-        return torch.tensor(
-            [probs_dict.get(e, 0.0) for e in keys], dtype=torch.float32
-        ).unsqueeze(0).to(self.device)
+    @staticmethod
+    def _reliability(result: dict, now: float) -> float:
+        if not result.get("available", True):
+            return 0.0
+        quality = float(result.get("quality", 1.0))
+        model_reliability = float(result.get("model_reliability", 1.0))
+        captured_at = float(result.get("captured_at", now))
+        age = max(0.0, now - captured_at)
+        freshness = math.exp(-age / 5.0)
+        return max(0.0, min(1.0, quality * model_reliability * freshness))
 
     def fuse(
         self,
@@ -78,39 +71,56 @@ class FusionInference:
             Comprehensive fusion result dict including incongruence score,
             fused probabilities, dominant emotion, and per-modality results.
         """
-        # Extract probability dicts (fall back to uniform if missing)
-        uniform8 = {e: 1.0 / 8 for e in UNIFIED_EMOTIONS}
-        v_probs  = vision_result.get("probabilities", uniform8)
-        a_probs  = audio_result.get("probabilities",  uniform8)
-        t_probs  = text_result.get("probabilities",   uniform8)
+        now = time.time()
+        results = {"vision": vision_result, "audio": audio_result, "text": text_result}
+        weights = {name: self._reliability(result, now) for name, result in results.items()}
+        active = [name for name, weight in weights.items() if weight >= 0.1]
 
-        # ---- Incongruence computed on raw modality signals (pre-fusion) ----
-        incongruence_score  = compute_incongruence(v_probs, a_probs, t_probs)
-        incongruence_label, incongruence_color = get_incongruence_label(incongruence_score)
+        if not active:
+            return {
+                "fused_probabilities": {e: 0.0 for e in UNIFIED_EMOTIONS},
+                "dominant_emotion": "unknown", "confidence": 0.0,
+                "status": "unavailable", "available": False,
+                "reason": "no_reliable_modalities", "active_modalities": [],
+                "modality_weights": weights, "disagreement_score": None,
+                "incongruence_score": None, "incongruence_label": "INSUFFICIENT DATA",
+                "incongruence_color": "#64748b", "modality_results": results,
+            }
 
-        # ---- FusionMLP forward pass ----------------------------------------
-        # Vision tensor uses 7-dim FER2013 ordering (no "calm")
-        v_tensor = self._probs_to_tensor(v_probs, _VISION_EMOTIONS_7)
-        a_tensor = self._probs_to_tensor(a_probs, UNIFIED_EMOTIONS)
-        t_tensor = self._probs_to_tensor(t_probs, UNIFIED_EMOTIONS)
+        weight_total = sum(weights[name] for name in active)
+        fused_dict = {
+            emotion: sum(
+                weights[name] * float(results[name].get("probabilities", {}).get(emotion, 0.0))
+                for name in active
+            ) / weight_total
+            for emotion in UNIFIED_EMOTIONS
+        }
+        probability_total = sum(fused_dict.values())
+        if probability_total > 0:
+            fused_dict = {emotion: value / probability_total for emotion, value in fused_dict.items()}
+        dominant = max(fused_dict, key=fused_dict.get)
 
-        with torch.inference_mode():
-            fused_probs = self.model(v_tensor, a_tensor, t_tensor)  # (1, 8)
-        fused_np = fused_probs.squeeze().cpu().numpy()
-
-        fused_dict = {e: float(fused_np[i]) for i, e in enumerate(UNIFIED_EMOTIONS)}
-        dominant   = max(fused_dict, key=fused_dict.get)
+        if len(active) >= 2:
+            active_probs = [results[name]["probabilities"] for name in active]
+            incongruence_score = compute_incongruence(*active_probs)
+            incongruence_label, incongruence_color = get_incongruence_label(incongruence_score)
+        else:
+            incongruence_score = None
+            incongruence_label, incongruence_color = "INSUFFICIENT DATA", "#64748b"
 
         return {
             "fused_probabilities": fused_dict,
             "dominant_emotion":    dominant,
             "confidence":          fused_dict[dominant],
+            "status":              "valid" if len(active) >= 2 else "partial",
+            "available":           True,
+            "reason":              None if len(active) >= 2 else "single_modality_only",
+            "active_modalities":   active,
+            "modality_weights":    weights,
+            "disagreement_score":  incongruence_score,
             "incongruence_score":  incongruence_score,
             "incongruence_label":  incongruence_label,
             "incongruence_color":  incongruence_color,
-            "modality_results": {
-                "vision": vision_result,
-                "audio":  audio_result,
-                "text":   text_result
-            }
+            "modality_results": results,
+            "published_at": now,
         }
