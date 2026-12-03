@@ -1,2 +1,0 @@
-# Large wasm runtimes: fetched by vendor/fetch-wasm.sh (or loaded from the pinned CDN at runtime).
-vendor/**/*.wasm
