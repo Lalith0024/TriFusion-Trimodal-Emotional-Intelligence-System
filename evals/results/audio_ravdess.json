@@ -1,0 +1,524 @@
+{
+  "evaluation": "Audio: ZERO-SHOT CROSS-CORPUS evaluation of a public IEMOCAP-trained checkpoint (not trained or fine-tuned by this project) on RAVDESS speech",
+  "command": "PYTHONPATH=. venv/bin/python evals/audio_ravdess.py",
+  "protocol": {
+    "dataset": "RAVDESS speech, all 24 actors, all 1440 clips (data/raw/ravdess)",
+    "model": {
+      "requested": "models/audio/wav2vec2_ravdess",
+      "modality": "audio",
+      "requested_source": "models/audio/wav2vec2_ravdess",
+      "loaded_source": "superb/wav2vec2-base-superb-er (local copy)",
+      "mode": "pretrained",
+      "label_count": 4,
+      "device": "cpu",
+      "ready": true,
+      "warning": "Pretrained third-party checkpoint used as-is; outputs 4 of 8 emotions (neutral, happy, sad, angry).",
+      "id2label": {
+        "0": "neu",
+        "1": "hap",
+        "2": "ang",
+        "3": "sad"
+      }
+    },
+    "provenance_note": "Today's audit found the local copy tensor-identical to the public checkpoint superb/wav2vec2-base-superb-er (trained on IEMOCAP); the 'mode' field above is what the loader reports.",
+    "input": "soundfile float32 -> src.pipeline.result_contract.to_mono_16k (resample_poly) -> AudioInference.predict; gated clips scored with the same model step",
+    "prediction": "argmax over the classes the model supports: ['neutral', 'happy', 'sad', 'angry']",
+    "speech_gate": "src.pipeline.result_contract.audio_quality (status 'silence' = rejected)",
+    "seed": 0
+  },
+  "n": 1440,
+  "supported_metrics": {
+    "excluding_calm": {
+      "all_clips": {
+        "n": 672,
+        "labels": [
+          "neutral",
+          "happy",
+          "sad",
+          "angry"
+        ],
+        "accuracy": 0.2976,
+        "macro_f1": 0.1345,
+        "weighted_f1": 0.1537,
+        "per_class": {
+          "neutral": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 96
+          },
+          "happy": {
+            "precision": 0.2083,
+            "recall": 0.026,
+            "f1": 0.0463,
+            "support": 192
+          },
+          "sad": {
+            "precision": 1.0,
+            "recall": 0.0156,
+            "f1": 0.0308,
+            "support": 192
+          },
+          "angry": {
+            "precision": 0.2995,
+            "recall": 1.0,
+            "f1": 0.461,
+            "support": 192
+          }
+        },
+        "confusion_matrix": [
+          [
+            0,
+            0,
+            0,
+            96
+          ],
+          [
+            0,
+            5,
+            0,
+            187
+          ],
+          [
+            4,
+            19,
+            3,
+            166
+          ],
+          [
+            0,
+            0,
+            0,
+            192
+          ]
+        ]
+      },
+      "gate_passed_only": {
+        "n": 668,
+        "labels": [
+          "neutral",
+          "happy",
+          "sad",
+          "angry"
+        ],
+        "accuracy": 0.2994,
+        "macro_f1": 0.1352,
+        "weighted_f1": 0.1553,
+        "per_class": {
+          "neutral": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 96
+          },
+          "happy": {
+            "precision": 0.2083,
+            "recall": 0.026,
+            "f1": 0.0463,
+            "support": 192
+          },
+          "sad": {
+            "precision": 1.0,
+            "recall": 0.016,
+            "f1": 0.0314,
+            "support": 188
+          },
+          "angry": {
+            "precision": 0.3014,
+            "recall": 1.0,
+            "f1": 0.4632,
+            "support": 192
+          }
+        },
+        "confusion_matrix": [
+          [
+            0,
+            0,
+            0,
+            96
+          ],
+          [
+            0,
+            5,
+            0,
+            187
+          ],
+          [
+            4,
+            19,
+            3,
+            162
+          ],
+          [
+            0,
+            0,
+            0,
+            192
+          ]
+        ]
+      },
+      "by_intensity": {
+        "normal": {
+          "n": 384,
+          "accuracy": 0.2578
+        },
+        "strong": {
+          "n": 288,
+          "accuracy": 0.3507
+        }
+      },
+      "by_sex": {
+        "female": {
+          "n": 336,
+          "accuracy": 0.2887
+        },
+        "male": {
+          "n": 336,
+          "accuracy": 0.3065
+        }
+      }
+    },
+    "calm_as_neutral": {
+      "all_clips": {
+        "n": 864,
+        "labels": [
+          "neutral",
+          "happy",
+          "sad",
+          "angry"
+        ],
+        "accuracy": 0.2315,
+        "macro_f1": 0.1142,
+        "weighted_f1": 0.1015,
+        "per_class": {
+          "neutral": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 288
+          },
+          "happy": {
+            "precision": 0.098,
+            "recall": 0.026,
+            "f1": 0.0412,
+            "support": 192
+          },
+          "sad": {
+            "precision": 1.0,
+            "recall": 0.0156,
+            "f1": 0.0308,
+            "support": 192
+          },
+          "angry": {
+            "precision": 0.2382,
+            "recall": 1.0,
+            "f1": 0.3848,
+            "support": 192
+          }
+        },
+        "confusion_matrix": [
+          [
+            0,
+            27,
+            0,
+            261
+          ],
+          [
+            0,
+            5,
+            0,
+            187
+          ],
+          [
+            4,
+            19,
+            3,
+            166
+          ],
+          [
+            0,
+            0,
+            0,
+            192
+          ]
+        ]
+      },
+      "gate_passed_only": {
+        "n": 851,
+        "labels": [
+          "neutral",
+          "happy",
+          "sad",
+          "angry"
+        ],
+        "accuracy": 0.235,
+        "macro_f1": 0.1155,
+        "weighted_f1": 0.1041,
+        "per_class": {
+          "neutral": {
+            "precision": 0.0,
+            "recall": 0.0,
+            "f1": 0.0,
+            "support": 279
+          },
+          "happy": {
+            "precision": 0.102,
+            "recall": 0.026,
+            "f1": 0.0415,
+            "support": 192
+          },
+          "sad": {
+            "precision": 1.0,
+            "recall": 0.016,
+            "f1": 0.0314,
+            "support": 188
+          },
+          "angry": {
+            "precision": 0.2415,
+            "recall": 1.0,
+            "f1": 0.3891,
+            "support": 192
+          }
+        },
+        "confusion_matrix": [
+          [
+            0,
+            25,
+            0,
+            254
+          ],
+          [
+            0,
+            5,
+            0,
+            187
+          ],
+          [
+            4,
+            19,
+            3,
+            162
+          ],
+          [
+            0,
+            0,
+            0,
+            192
+          ]
+        ]
+      },
+      "by_intensity": {
+        "normal": {
+          "n": 480,
+          "accuracy": 0.2062
+        },
+        "strong": {
+          "n": 384,
+          "accuracy": 0.263
+        }
+      },
+      "by_sex": {
+        "female": {
+          "n": 432,
+          "accuracy": 0.2245
+        },
+        "male": {
+          "n": 432,
+          "accuracy": 0.2384
+        }
+      }
+    }
+  },
+  "unsupported_emotions": {
+    "calm": {
+      "n": 192,
+      "predicted_share": {
+        "neutral": 0.0,
+        "happy": 0.1406,
+        "sad": 0.0,
+        "angry": 0.8594
+      },
+      "mean_probability": {
+        "neutral": 0.0138,
+        "happy": 0.1463,
+        "sad": 0.013,
+        "angry": 0.8269
+      },
+      "mean_top_confidence": 0.8887
+    },
+    "fearful": {
+      "n": 192,
+      "predicted_share": {
+        "neutral": 0.0,
+        "happy": 0.0729,
+        "sad": 0.0,
+        "angry": 0.9271
+      },
+      "mean_probability": {
+        "neutral": 0.0076,
+        "happy": 0.0862,
+        "sad": 0.0046,
+        "angry": 0.9016
+      },
+      "mean_top_confidence": 0.9466
+    },
+    "disgusted": {
+      "n": 192,
+      "predicted_share": {
+        "neutral": 0.0,
+        "happy": 0.0365,
+        "sad": 0.0,
+        "angry": 0.9635
+      },
+      "mean_probability": {
+        "neutral": 0.0043,
+        "happy": 0.0565,
+        "sad": 0.0074,
+        "angry": 0.9318
+      },
+      "mean_top_confidence": 0.9397
+    },
+    "surprised": {
+      "n": 192,
+      "predicted_share": {
+        "neutral": 0.0,
+        "happy": 0.0052,
+        "sad": 0.0,
+        "angry": 0.9948
+      },
+      "mean_probability": {
+        "neutral": 0.0134,
+        "happy": 0.0218,
+        "sad": 0.0002,
+        "angry": 0.9646
+      },
+      "mean_top_confidence": 0.9667
+    }
+  },
+  "speech_gate": {
+    "n": 1440,
+    "rejected_as_silence": 14,
+    "rejected_fraction": 0.0097,
+    "not_available_fraction": 0.0181,
+    "status_counts": {
+      "speech": 1426,
+      "silence": 14
+    },
+    "rejected_by_emotion": {
+      "neutral": 0,
+      "calm": 9,
+      "happy": 0,
+      "sad": 4,
+      "angry": 0,
+      "fearful": 1,
+      "disgusted": 0,
+      "surprised": 0
+    }
+  },
+  "per_actor_excluding_calm": {
+    "accuracy_mean": 0.2976,
+    "accuracy_std": 0.0272,
+    "accuracy_min": 0.2857,
+    "accuracy_max": 0.3929,
+    "actors": {
+      "1": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "2": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "3": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "4": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "5": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "6": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "7": {
+        "n": 28,
+        "accuracy": 0.3214
+      },
+      "8": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "9": {
+        "n": 28,
+        "accuracy": 0.3571
+      },
+      "10": {
+        "n": 28,
+        "accuracy": 0.3214
+      },
+      "11": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "12": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "13": {
+        "n": 28,
+        "accuracy": 0.3214
+      },
+      "14": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "15": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "16": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "17": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "18": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "19": {
+        "n": 28,
+        "accuracy": 0.3929
+      },
+      "20": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "21": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "22": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "23": {
+        "n": 28,
+        "accuracy": 0.2857
+      },
+      "24": {
+        "n": 28,
+        "accuracy": 0.2857
+      }
+    }
+  },
+  "runtime_s": 121.4,
+  "cache": "evals/cache/audio_ravdess.npz"
+}

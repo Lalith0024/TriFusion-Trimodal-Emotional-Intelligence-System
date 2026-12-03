@@ -1,0 +1,20 @@
+{
+  "name": "trifusion-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fake-webcam end-to-end rig: proves in a real Chrome that the live face path is live and correct.",
+  "type": "module",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "fixtures": "../venv/bin/python make_fixtures.py",
+    "fixtures:quick": "../venv/bin/python make_fixtures.py --quick",
+    "stub": "node run_live_e2e.mjs --stub",
+    "live": "node run_live_e2e.mjs",
+    "classify": "node run_live_e2e.mjs --mode=classify",
+    "denied": "node run_live_e2e.mjs --mode=denied",
+    "all": "node run_live_e2e.mjs --mode=all"
+  },
+  "dependencies": {
+    "puppeteer-core": "26.0.0"
+  }
+}

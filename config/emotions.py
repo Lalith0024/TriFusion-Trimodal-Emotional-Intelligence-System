@@ -51,21 +51,38 @@ RAVDESS_TO_UNIFIED = {
 RAVDESS_LABELS = ["neutral", "calm", "happy", "sad", "angry", "fearful", "disgusted", "surprised"]
 RAVDESS_NUM_CLASSES = 8
 
+# Checkpoint label names -> unified label. Covers the public
+# superb/wav2vec2-base-superb-er head (IEMOCAP: neu, hap, ang, sad) and the
+# usual long forms. Unknown names are ignored, never guessed.
+AUDIO_LABEL_ALIASES = {
+    "neu": "neutral", "hap": "happy", "ang": "angry", "sad": "sad",
+    "fear": "fearful", "disgust": "disgusted", "surprise": "surprised",
+    **{label: label for label in UNIFIED_EMOTIONS},
+}
+
 # ---------------------------------------------------------------------------
 # GoEmotions Text mapping
-# GoEmotions has 27 fine-grained categories that collapse into the 8 unified
-# emotions. Multiple GoEmotion labels can map to the same unified class.
+# GoEmotions has 27 fine-grained categories + neutral that collapse into the 8
+# unified emotions. TextInference takes the MAX sigmoid score per unified group,
+# so a group's size no longer decides the winner. Labels that describe
+# attitude rather than a felt emotion go to neutral:
+#   approval    - agreement ("okay", "sure"), not joy
+#   desire      - wanting something; says nothing about valence
+#   curiosity   - a question, not an emotion
+#   confusion   - not knowing, not an affect
+#   realization - noticing ("oh, I see"), not surprise
+#   caring      - concern for someone else; not calm
 # ---------------------------------------------------------------------------
 GOEMOTIONS_TO_UNIFIED = {
-    "admiration": "happy", "amusement": "happy", "approval": "happy",
-    "caring": "calm",      "curiosity": "neutral", "desire": "happy",
+    "admiration": "happy", "amusement": "happy", "approval": "neutral",
+    "caring": "neutral",   "curiosity": "neutral", "desire": "neutral",
     "excitement": "happy", "gratitude": "happy",   "joy": "happy",
     "love": "happy",       "optimism": "happy",    "pride": "happy",
     "relief": "calm",      "anger": "angry",        "annoyance": "angry",
     "disapproval": "angry","disgust": "disgusted",  "embarrassment": "sad",
     "fear": "fearful",     "grief": "sad",          "nervousness": "fearful",
     "remorse": "sad",      "sadness": "sad",        "confusion": "neutral",
-    "realization": "surprised", "surprise": "surprised", "neutral": "neutral",
+    "realization": "neutral", "surprise": "surprised", "neutral": "neutral",
     "disappointment": "sad",
 }
 TEXT_NUM_CLASSES = 8

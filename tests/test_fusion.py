@@ -26,14 +26,14 @@ def test_compute_incongruence_aligned():
     assert score == 0.0
 
 def test_compute_incongruence_high():
+    # Was: sad face, angry voice, happy words with the unbounded symmetric-KL score > 0.5.
+    # Under the bounded JSD methods sad and angry are both distress, so the masking
+    # case is pinned instead: a sad face with happy words.
     v_probs = {e: 0.01 for e in UNIFIED_EMOTIONS}
     v_probs["sad"] = 0.9
-    
-    a_probs = {e: 0.01 for e in UNIFIED_EMOTIONS}
-    a_probs["angry"] = 0.9
-    
+
     t_probs = {e: 0.01 for e in UNIFIED_EMOTIONS}
     t_probs["happy"] = 0.9
-    
-    score = compute_incongruence(v_probs, a_probs, t_probs)
-    assert score > 0.5 # Should be quite high
+
+    for method in ("jsd_distress", "jsd_valence3", "jsd_shared"):
+        assert compute_incongruence(v_probs, t_probs, method=method) > 0.5  # Should be quite high

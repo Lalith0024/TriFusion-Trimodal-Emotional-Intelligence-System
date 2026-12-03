@@ -1,0 +1,7 @@
+[
+  {"start": 0, "end": 2, "expected": "neutral", "predicted": "neutral"},
+  {"start": 2, "end": 4, "expected": "happy", "predicted": "happy"},
+  {"start": 4, "end": 6, "expected": "surprised", "predicted": "surprised"},
+  {"start": 6, "end": 8, "expected": "sad", "predicted": "sad"},
+  {"start": 8, "end": 10, "expected": "angry", "predicted": "angry"}
+]

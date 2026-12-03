@@ -56,7 +56,8 @@ def render_sidebar():
         for modality, status in inspect_checkpoints().items():
             ready = status["trained_checkpoint_ready"]
             icon = "✓" if ready else "△"
-            label = "trained artifact" if ready else "fallback / unavailable"
+            label = (f"{status.get('provenance') or 'trained'} artifact" if ready
+                     else "fallback / unavailable")
             color = "#22c55e" if ready else "#f59e0b"
             st.markdown(
                 f"<div style='display:flex; justify-content:space-between; "
