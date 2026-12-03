@@ -7,7 +7,7 @@ import { setPhase } from './debug.js';
 import { el, readouts, overlay, setMode, hud, countdown, hint, panel, step, run, halt, setText } from './studio.js';
 
 const REASONS = {
-  no_microphone: 'No microphone', server_offline: 'Server offline', warming_up: 'Warming up',
+  no_microphone: 'No microphone', server_offline: 'Full version only', warming_up: 'Warming up',
   silence: 'Listening', no_speech: 'No speech heard', low_confidence: 'Not sure yet',
 };
 const SAMPLE = { label: 'Watch the demo instead', href: '#/demo' };
@@ -82,7 +82,7 @@ function onPhase(phase) {
   panel(null);
   el.cam.hidden = mode === 'sample';
   const b = session.backend;
-  const badge = mode === 'sample' ? 'Scripted sample · 3× speed' : b.kind === 'server' ? '' : b.mode === 'offline' ? 'Server offline · face only' : 'Mock server · scripted voice';
+  const badge = mode === 'sample' ? 'Scripted sample · 3× speed' : b.kind === 'server' ? '' : b.mode === 'offline' ? 'Face-only version · voice and words run in the full app' : 'Mock server · scripted voice';
   hud({ label: mode === 'sample' ? 'Sample' : 'Live', badge, timer: true, end: true });
   countdown(session.planned, session.planned);
   readouts.setIdle(mode === 'sample' ? 'Scripted sample: no camera, no server.' : 'Talk naturally. Readings appear within a few seconds.');

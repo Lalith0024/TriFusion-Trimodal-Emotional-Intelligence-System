@@ -55,9 +55,13 @@ async function call(path, { method = 'GET', body, type, timeout = 5000 } = {}) {
   try { return await res.json(); } catch { throw new ApiError(0); }
 }
 
+const STATIC_HOST = location.hostname.endsWith('github.io');
+
 export class HttpBackend {
   kind = 'server';
   async health() {
+    // Static hosting (GitHub Pages) has no API: go straight to face-only mode, no failed request.
+    if (STATIC_HOST) throw new ApiError(0);
     const j = await call('/health', { timeout: 2500 });
     if (!j || j.status !== 'ok') throw new ApiError(0);
     return j;
@@ -155,7 +159,7 @@ export class MockBackend {
       'safety gate: no crisis language detected',
     ];
     let message;
-    if (this.mode === 'offline') message = 'Voice and speech reading are offline, so this is a face-only reading.';
+    if (this.mode === 'offline') message = 'This hosted version reads your face only. Voice, words and the wellness agent run in the full app (see the GitHub README).';
     else if (!parts.length) message = 'I cannot see a face yet. Move into the frame when you are ready.';
     else if (score === null) message = 'Reading your face. Say a few words so your voice and speech can join in.';
     else if (score >= 0.6) message = 'Your words sound more upbeat than your voice does. That happens a lot. No need to explain it; a slow breath might help.';
