@@ -23,8 +23,8 @@ models/text/roberta_goemotions/
 !models/text/.gitkeep
 !models/fusion/.gitkeep
 
-# Streamlit
-.streamlit/
+# Streamlit — config.toml is tracked; secrets never are
+.streamlit/secrets.toml
 
 # OS
 .DS_Store
@@ -42,3 +42,7 @@ dump.rdb
 
 # Gemini AI assistant cache
 .gemini/
+
+# Local browser-automation logs
+.playwright-mcp/
+frontend/.ui-pass-done-tmp

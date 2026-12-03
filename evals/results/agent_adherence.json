@@ -1,0 +1,122 @@
+{
+  "models": {
+    "openai/gpt-oss-20b": {
+      "measured_at": "2026-12-03T05:57:37+00:00",
+      "settings": {
+        "max_tokens": 400,
+        "reasoning_effort": "low",
+        "temperature": 0.4
+      },
+      "calls": 4,
+      "guard_pass": 4,
+      "guard_pass_rate": 1.0,
+      "mean_latency_s": 0.647,
+      "max_latency_s": 0.864,
+      "mean_total_tokens": 773.8,
+      "results": [
+        {
+          "scenario": "sad_high_incongruence",
+          "latency_s": 0.864,
+          "tokens": {
+            "input_tokens": 652,
+            "output_tokens": 104,
+            "total_tokens": 756
+          },
+          "valid_schema": true,
+          "tool": "affirmation_generator",
+          "confidence": 0.9,
+          "message": "You’ve handled a tough week with resilience. You deserve to feel proud of yourself. Keep acknowledging your strength.",
+          "guard": "pass",
+          "passed": true
+        },
+        {
+          "scenario": "angry_aligned",
+          "latency_s": 0.622,
+          "tokens": {
+            "input_tokens": 657,
+            "output_tokens": 168,
+            "total_tokens": 825
+          },
+          "valid_schema": true,
+          "tool": "grounding_technique",
+          "confidence": 0.95,
+          "message": "I hear how upset you are. Let’s ground ourselves: notice 5 things you can see, 4 you can touch, 3 you can hear, 2 you can smell, and 1 you can taste. If there’s more on your mind, that’s okay too.",
+          "guard": "pass",
+          "passed": true
+        },
+        {
+          "scenario": "fearful_no_transcript",
+          "latency_s": 0.541,
+          "tokens": {
+            "input_tokens": 646,
+            "output_tokens": 115,
+            "total_tokens": 761
+          },
+          "valid_schema": true,
+          "tool": "breathing_exercise",
+          "confidence": 0.9,
+          "message": "Take a slow breath in for 4 counts, hold for 7, exhale for 8. Repeat a few times, feeling the calm settle.",
+          "guard": "pass",
+          "passed": true
+        },
+        {
+          "scenario": "happy_aligned",
+          "latency_s": 0.559,
+          "tokens": {
+            "input_tokens": 654,
+            "output_tokens": 99,
+            "total_tokens": 753
+          },
+          "valid_schema": true,
+          "tool": "positive_reinforcement",
+          "confidence": 0.95,
+          "message": "Great job on finishing your project! Your hard work paid off, and you deserve to feel proud of what you’ve accomplished.",
+          "guard": "pass",
+          "passed": true
+        }
+      ]
+    }
+  },
+  "scenarios": [
+    {
+      "name": "sad_high_incongruence",
+      "emotion": "sad",
+      "confidence": 0.62,
+      "incongruence": 0.82,
+      "vision": "sad",
+      "audio": "sad",
+      "text": "happy",
+      "user_text": "I'm fine, honestly. Just a long week."
+    },
+    {
+      "name": "angry_aligned",
+      "emotion": "angry",
+      "confidence": 0.78,
+      "incongruence": 0.15,
+      "vision": "angry",
+      "audio": "angry",
+      "text": "angry",
+      "user_text": "They cancelled on me again, for the third time this month."
+    },
+    {
+      "name": "fearful_no_transcript",
+      "emotion": "fearful",
+      "confidence": 0.66,
+      "incongruence": 0.2,
+      "vision": "fearful",
+      "audio": "fearful",
+      "text": "unavailable",
+      "user_text": ""
+    },
+    {
+      "name": "happy_aligned",
+      "emotion": "happy",
+      "confidence": 0.85,
+      "incongruence": 0.05,
+      "vision": "happy",
+      "audio": "happy",
+      "text": "happy",
+      "user_text": "I finally finished my project and it went really well."
+    }
+  ]
+}

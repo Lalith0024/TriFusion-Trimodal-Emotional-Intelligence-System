@@ -25,7 +25,7 @@ from torchvision import transforms
 from src.vision.emotion_model import FacialEmotionNet
 from src.vision.face_detector import FaceDetector
 from config.emotions import FER2013_LABELS, UNIFIED_EMOTIONS
-from src.pipeline.model_status import ModelStatus
+from src.pipeline.model_status import ModelStatus, resolve_device
 import logging
 import time
 from src.pipeline.result_contract import unavailable_result
@@ -47,13 +47,8 @@ class VisionInference:
     """
 
     def __init__(self, model_path: str = None):
-        if torch.cuda.is_available():
-            self.device = torch.device("cuda")
-        elif torch.backends.mps.is_available():
-            self.device = torch.device("mps")
-        else:
-            self.device = torch.device("cpu")
-        self.model = FacialEmotionNet(pretrained=True).to(self.device)
+        self.device = resolve_device()
+        self.model = FacialEmotionNet(pretrained=False).to(self.device)
 
         if not model_path or not os.path.isfile(model_path):
             raise FileNotFoundError(

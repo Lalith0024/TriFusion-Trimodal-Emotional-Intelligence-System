@@ -1,8 +1,9 @@
+import json
 import os
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -45,8 +46,28 @@ def _validate_path(path: Path, spec: CheckpointSpec) -> List[str]:
     return missing
 
 
+def _provenance(path: Path, spec: CheckpointSpec, missing: List[str]) -> Optional[str]:
+    """"trained", "pretrained" (known public checkpoint, from config.json) or None when missing."""
+    if missing:
+        return None
+    if spec.directory:
+        from src.pipeline.model_status import identify_checkpoint
+        try:
+            config = json.loads((path / "config.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            config = {}
+        if identify_checkpoint(config):
+            return "pretrained"
+    return "trained"
+
+
 def inspect_checkpoints() -> Dict[str, dict]:
-    """Inspect intended trained checkpoints without loading model libraries."""
+    """Inspect the configured checkpoints without loading model libraries.
+
+    ``trained_checkpoint_ready`` is kept for compatibility and means "the files
+    are present"; ``provenance`` says whether they are this project's own
+    ("trained") or a known public checkpoint used as-is ("pretrained").
+    """
     report = {}
     for modality, spec in CHECKPOINT_SPECS.items():
         requested = os.getenv(spec.env_name, spec.default_path)
@@ -54,6 +75,8 @@ def inspect_checkpoints() -> Dict[str, dict]:
         report[modality] = {
             "requested_source": requested,
             "trained_checkpoint_ready": not missing,
+            "checkpoint_ready": not missing,
+            "provenance": _provenance(Path(requested), spec, missing),
             "missing": missing,
         }
     return report

@@ -8,22 +8,23 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+import html
 import streamlit as st
 import time
 from datetime import datetime
 from dotenv import load_dotenv
 
+load_dotenv()  # before importing the pipeline, which reads SIMULATION_MODE at import
+
 from dashboard.components.radar_chart      import render_radar_chart
 from dashboard.components.incongruence_meter import render_incongruence_meter
 from dashboard.components.sidebar          import render_sidebar
-from src.pipeline.manager                  import PipelineManager
+from src.pipeline.manager                  import ModelBundle, PipelineManager, SIMULATION_MODE, max_live_sessions
 from config.emotions                       import UNIFIED_EMOTIONS
 from streamlit_webrtc                      import webrtc_streamer, WebRtcMode, RTCConfiguration
 import av
 import numpy as np
 import cv2
-
-load_dotenv()
 
 # ── Emotion → colour map for consistent badge/card theming ───────────────────
 EMOTION_COLORS = {
@@ -41,12 +42,20 @@ def _color(emotion: str) -> str:
     return EMOTION_COLORS.get(emotion.lower(), "#6366f1")
 
 
-# ── Singleton pipeline — one per Streamlit session ───────────────────────────
-@st.cache_resource
-def get_pipeline():
-    return PipelineManager()
+def _esc(value) -> str:
+    """Escape model/LLM/user-derived text before it goes into unsafe HTML."""
+    return html.escape(str(value), quote=True)
 
-pipeline = get_pipeline()
+
+# ── Heavy models load once per process; every browser session gets its own
+#    PipelineManager (own buffers, threads and results) that shares them. ─────
+@st.cache_resource(show_spinner="Loading models…")
+def get_models():
+    return None if SIMULATION_MODE else ModelBundle()
+
+if "pipeline" not in st.session_state:
+    st.session_state.pipeline = PipelineManager(models=get_models())
+pipeline: PipelineManager = st.session_state.pipeline
 
 if "session_running" not in st.session_state:
     st.session_state.session_running = False
@@ -61,8 +70,7 @@ render_sidebar()
 st.markdown("## 🎥 Live Dashboard")
 st.markdown("*Real-time trimodal emotional analysis — Face · Voice · Words*")
 
-_is_simulation = os.environ.get("SIMULATION_MODE", "false").lower() in ("true", "1", "t")
-if _is_simulation:
+if SIMULATION_MODE:
     st.markdown("""
     <div style="background:#1a1025; border-left:4px solid #a855f7; padding:0.55rem 1rem;
                 border-radius:6px; margin-bottom:1.2rem;">
@@ -73,9 +81,12 @@ if _is_simulation:
     </div>
     """, unsafe_allow_html=True)
 
-runtime_statuses = pipeline.get_latest().get("model_statuses", {})
+runtime_statuses = pipeline.model_statuses
 if runtime_statuses:
     fallback_names = [name for name, status in runtime_statuses.items() if status.get("mode") == "fallback"]
+    pretrained_names = [name for name, status in runtime_statuses.items() if status.get("mode") == "pretrained"]
+    if pretrained_names:
+        st.caption("Pretrained public checkpoints used as-is (not fine-tuned here): " + ", ".join(pretrained_names))
     if fallback_names:
         st.warning(
             "Development mode: supported fallback models are active for "
@@ -99,26 +110,27 @@ col_left, col_right = st.columns([3, 2], gap="large")
 with col_left:
     st.markdown("### 📷 Live Feed")
     
-    # WebRTC callbacks
-    def video_frame_callback(frame: av.VideoFrame) -> av.VideoFrame:
-        img = frame.to_ndarray(format="bgr24")
-        img = cv2.flip(img, 1)
-        pipeline.feed_video_frame(img)
-        
-        # Draw annotations
-        v = pipeline.get_latest().get("vision", {})
-        if v and v.get("face_detected") and v.get("bbox") and hasattr(pipeline, 'vision_inf'):
-            img = pipeline.vision_inf.face_detector.draw_overlay(
-                img, v["bbox"], v["dominant"], v["confidence"]
-            )
-        return av.VideoFrame.from_ndarray(img, format="bgr24")
+    # WebRTC callbacks run on aiortc threads: they close over THIS session's
+    # pipeline object, never a process-wide one.
+    def _make_callbacks(session_pipeline: PipelineManager):
+        def video_frame_callback(frame: av.VideoFrame) -> av.VideoFrame:
+            img = cv2.flip(frame.to_ndarray(format="bgr24"), 1)
+            session_pipeline.feed_video_frame(img)
+            return av.VideoFrame.from_ndarray(session_pipeline.annotate(img), format="bgr24")
 
-    def audio_frame_callback(frame: av.AudioFrame) -> av.AudioFrame:
-        array = frame.to_ndarray()
-        if array.shape[0] > 1: array = array.mean(axis=0)
-        else: array = array[0]
-        pipeline.feed_audio_chunk(array)
-        return frame
+        def audio_frame_callback(frame: av.AudioFrame) -> av.AudioFrame:
+            # aiortc delivers 48 kHz stereo packed s16: pass the real format on.
+            session_pipeline.feed_audio_chunk(
+                frame.to_ndarray(),
+                sample_rate=frame.sample_rate,
+                channels=len(frame.layout.channels),
+                planar=frame.format.is_planar,
+            )
+            return frame
+
+        return video_frame_callback, audio_frame_callback
+
+    video_frame_callback, audio_frame_callback = _make_callbacks(pipeline)
 
     RTC_CONFIGURATION = RTCConfiguration(
         {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
@@ -132,21 +144,38 @@ with col_left:
         audio_frame_callback=audio_frame_callback,
         async_processing=True,
         media_stream_constraints={"video": True, "audio": True},
+        # Muted playback: echoing the mic to the speakers would feed back into the analysis.
+        video_html_attrs={"autoPlay": True, "controls": True, "muted": True, "style": {"width": "100%"}},
     )
-    
+
     # Sync pipeline state with WebRTC state
     if ctx.state.playing and not pipeline.running:
-        pipeline.start()
-        st.session_state.session_running = True
-        st.session_state.start_time = time.time()
-        st.session_state.timeline_data = []
-        st.session_state.session_id = pipeline.session_id
-    elif not ctx.state.playing and pipeline.running:
+        if pipeline.start():
+            st.session_state.session_running = True
+            st.session_state.start_time = time.time()
+            st.session_state.timeline_data = []
+            st.session_state.session_id = pipeline.session_id
+        else:
+            st.session_state.session_running = False
+            st.warning(
+                f"All {max_live_sessions()} live analysis slots are busy right now. "
+                "Please press STOP and try again in a minute."
+            )
+    elif not ctx.state.playing and st.session_state.session_running:
+        # Stream stopped: snapshots are already persisted every second, so go
+        # straight to the results for this session (no extra click).
+        # (If the pipeline already idled out — e.g. the user browsed away — just reset.)
+        just_stopped = pipeline.running
         pipeline.stop()
         st.session_state.session_running = False
-        st.session_state.show_results_popup = True
+        st.session_state.session_id = pipeline.session_id
+        if just_stopped:
+            st.switch_page("pages/4_Session_History.py")
 
-    @st.fragment(run_every=0.5)
+    # Poll only while a session is live; idle pages cost no reruns.
+    _refresh = 0.5 if st.session_state.session_running else None
+
+    @st.fragment(run_every=_refresh)
     def sync_left():
         data    = pipeline.get_latest()
         v_res   = data.get("vision",  {})
@@ -163,21 +192,11 @@ with col_left:
         ctrl_c1, ctrl_c2, ctrl_c3 = st.columns([2, 2, 3])
         with ctrl_c1:
             if not st.session_state.session_running:
-                if st.session_state.get("show_results_popup"):
-                    st.success("✅ Session Recorded!")
-                    c1, c2 = st.columns(2)
-                    if c1.button("📈 View Results", type="primary", width="stretch"):
-                        st.session_state.show_results_popup = False
-                        st.switch_page("pages/4_Session_History.py")
-                    if c2.button("Dismiss", width="stretch"):
-                        st.session_state.show_results_popup = False
-                        st.rerun()
-                else:
-                    st.markdown("""
-                    <div style="color: #6366f1; font-size: 0.85rem; font-weight: 500; margin-top: 10px;">
-                        Click START above to begin
-                    </div>
-                    """, unsafe_allow_html=True)
+                st.markdown("""
+                <div style="color: #6366f1; font-size: 0.85rem; font-weight: 500; margin-top: 10px;">
+                    Click START above to begin
+                </div>
+                """, unsafe_allow_html=True)
                     
         with ctrl_c2:
             if st.session_state.session_running:
@@ -202,7 +221,7 @@ with col_left:
         # ── Fused state card ──
         st.markdown("### 🧠 Fused Emotional State")
         if f_res and st.session_state.session_running:
-            dom_emotion = f_res.get("dominant_emotion", "neutral")
+            dom_emotion = _esc(f_res.get("dominant_emotion", "neutral"))
             confidence  = f_res.get("confidence", 0.0)
             dom_color   = _color(dom_emotion)
             inc_score   = f_res.get("incongruence_score")
@@ -262,11 +281,11 @@ with col_left:
                     <div class="metric-card">
                         <div class="modality-label">{icon} {label}</div>
                         <div style="font-weight:700; color:#94a3b8; font-size:1rem;">UNAVAILABLE</div>
-                        <div style="color:#64748b; font-size:0.75rem; margin-top:3px;">{reason.replace('_', ' ')}</div>
+                        <div style="color:#64748b; font-size:0.75rem; margin-top:3px;">{_esc(reason).replace('_', ' ')}</div>
                     </div>
                     """, unsafe_allow_html=True)
                 else:
-                    dom  = result.get("dominant", "neutral")
+                    dom  = _esc(result.get("dominant", "neutral"))
                     conf = result.get("confidence", 0.0)
                     col_color  = _color(dom)
                     st.markdown(f"""
@@ -300,7 +319,7 @@ with col_left:
     sync_left()
 
 with col_right:
-    @st.fragment(run_every=0.5)
+    @st.fragment(run_every=_refresh)
     def sync_right():
         data    = pipeline.get_latest()
         v_res   = data.get("vision",  {})
@@ -340,7 +359,7 @@ with col_right:
                          color:#6366f1; letter-spacing:0.1em;">
                 WELLNESSAGENT
             </span><br>
-            {resp}
+            {_esc(resp)}
         </div>
         """, unsafe_allow_html=True)
 
@@ -350,7 +369,7 @@ with col_right:
 st.markdown("---")
 st.markdown("### 📈 Session Timeline")
 
-@st.fragment(run_every=0.5)
+@st.fragment(run_every=1.0 if st.session_state.session_running else None)
 def sync_timeline():
     data    = pipeline.get_latest()
     f_res   = data.get("fusion",  {})
