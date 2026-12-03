@@ -55,12 +55,13 @@ async function call(path, { method = 'GET', body, type, timeout = 5000 } = {}) {
   try { return await res.json(); } catch { throw new ApiError(0); }
 }
 
-const STATIC_HOST = location.hostname.endsWith('github.io');
+// The static build (gh-pages branch) adds <meta name="trifusion-static">: no API there.
+const STATIC_HOST = !!document.querySelector('meta[name="trifusion-static"]');
 
 export class HttpBackend {
   kind = 'server';
   async health() {
-    // Static hosting (GitHub Pages) has no API: go straight to face-only mode, no failed request.
+    // Static hosting has no API: go straight to face-only mode, no failed request.
     if (STATIC_HOST) throw new ApiError(0);
     const j = await call('/health', { timeout: 2500 });
     if (!j || j.status !== 'ok') throw new ApiError(0);

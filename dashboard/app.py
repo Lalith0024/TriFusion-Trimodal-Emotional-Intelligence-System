@@ -15,7 +15,7 @@ import streamlit.components.v1 as components
 
 APP_URL = os.environ.get(
     "TRIFUSION_APP_URL",
-    "https://lalith0024.github.io/TriFusion-Trimodal-Emotional-Intelligence-System/",
+    "https://subspaceai.me/TriFusion-Trimodal-Emotional-Intelligence-System/",
 )
 
 st.set_page_config(page_title="TriFusion", layout="wide",
