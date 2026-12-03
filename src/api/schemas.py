@@ -22,8 +22,11 @@ class AnalyzeRequest(BaseModel):
     Minimal request body — text is the transcribed speech for this frame.
     session_id groups multiple frames into one user session.
     """
-    text:       str = Field(..., description="Transcribed speech text for this analysis frame.")
-    session_id: str = Field(default="default", description="Session identifier for history tracking.")
+    text:       str = Field(..., max_length=2000,
+                            description="Transcribed speech text for this analysis frame.")
+    session_id: str = Field(default="default", pattern=r"^[a-zA-Z0-9_-]{1,64}$",
+                            description="Session identifier. 'default' is stateless; any other "
+                                        "value keeps per-session agent state (caps, escalation).")
 
 
 # ---------------------------------------------------------------------------

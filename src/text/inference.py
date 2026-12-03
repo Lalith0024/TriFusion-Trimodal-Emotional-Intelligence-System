@@ -1,28 +1,54 @@
 """
 src/text/inference.py
 ─────────────────────
-Text emotion inference using fine-tuned RoBERTa.
+Text emotion from a transcript.
 
-Flow:
-  1. Tokenise input text with RobertaTokenizerFast (max 128 tokens).
-  2. Model returns logits → softmax → unified 8-class probability dict.
-  3. Short/empty text (< 2 chars) bypasses the model and returns a
-     uniform distribution to avoid over-confident neutral predictions.
+Default model: the public checkpoint ``SamLowe/roberta-base-go_emotions``
+(roberta-base with a 28-label multi-label sigmoid head trained by its author on
+GoEmotions). It is used as-is; this project did not fine-tune it. A local copy
+(TEXT_MODEL_PATH, default models/text/roberta_goemotions) is preferred when
+present so no download is needed.
 
-The probability dict keys follow UNIFIED_EMOTIONS order so FusionInference
-can concat them with vision and audio tensors without any re-indexing.
+Mapping to the unified 8 classes (multi-label head): take the MAX sigmoid score
+inside each unified group (config/emotions.py GOEMOTIONS_TO_UNIFIED), then
+normalise across the 8 groups. Summing instead lets the 10-label happy group
+win flat sentences by counting. Calm only receives "relief", so it is rarely
+dominant. An 8-output softmax checkpoint (this repo's training script) maps
+by index.
 """
 
-import os
-import torch
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
-from config.emotions import UNIFIED_EMOTIONS
-from src.pipeline.model_status import ModelStatus
 import logging
 import time
+from typing import Optional
+
+import numpy as np
+import torch
+from transformers import AutoModelForSequenceClassification, AutoTokenizer
+
+from config.emotions import GOEMOTIONS_TO_UNIFIED, UNIFIED_EMOTIONS
+from src.pipeline.model_status import (ModelStatus, configured_reliability, describe_checkpoint,
+                                       hub_revision, resolve_device, resolve_local_dir)
 from src.pipeline.result_contract import unavailable_result
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_TEXT_MODEL = "SamLowe/roberta-base-go_emotions"
+# Unmeasured defaults (project checkpoint / public checkpoint);
+# models.text.reliability in config/config.yaml replaces them when set.
+_RELIABILITY_TRAINED, _RELIABILITY_PUBLIC = 1.0, 0.75
+
+
+def group_scores(label_scores: dict) -> dict:
+    """GoEmotions sigmoid scores -> unified distribution (max per group, then normalised)."""
+    grouped = {e: 0.0 for e in UNIFIED_EMOTIONS}
+    for label, score in label_scores.items():
+        unified = GOEMOTIONS_TO_UNIFIED.get(label)
+        if unified:
+            grouped[unified] = max(grouped[unified], float(score))
+    total = sum(grouped.values())
+    if total <= 0:
+        return {e: (1.0 if e == "neutral" else 0.0) for e in UNIFIED_EMOTIONS}
+    return {e: value / total for e, value in grouped.items()}
 
 
 class TextInference:
@@ -31,88 +57,60 @@ class TextInference:
     Instantiate once; call .predict(text) per transcription.
     """
 
-    def __init__(self, model_path: str = None):
-        if torch.cuda.is_available():
-            self.device = torch.device("cuda")
-        elif torch.backends.mps.is_available():
-            self.device = torch.device("mps")
-        else:
-            self.device = torch.device("cpu")
-
-        fallback_model = "SamLowe/roberta-base-go_emotions"
-
-        target_path = model_path
-        if model_path and not os.path.isabs(model_path):
-            project_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-            target_path = os.path.join(project_root, model_path)
-
-        is_valid_local = (
-            target_path
-            and os.path.isdir(target_path)
-            and os.path.exists(os.path.join(target_path, "config.json"))
-            and (
-                os.path.exists(os.path.join(target_path, "model.safetensors"))
-                or os.path.exists(os.path.join(target_path, "pytorch_model.bin"))
-            )
-        )
-        model_src = target_path if is_valid_local else fallback_model
-        loaded_src = model_src
-
-        logger.info(f"Loading text model from: {model_src}")
-
+    def __init__(self, model_path: Optional[str] = None):
+        self.device = resolve_device()
+        local_dir = resolve_local_dir(model_path)
+        source = local_dir or DEFAULT_TEXT_MODEL
+        logger.info("Loading text model from: %s", source)
         try:
-            self.tokenizer = AutoTokenizer.from_pretrained(model_src)
+            pin = {} if local_dir else {"revision": hub_revision(source)}
+            self.tokenizer = AutoTokenizer.from_pretrained(source, **pin)
+            self.model = AutoModelForSequenceClassification.from_pretrained(source, **pin).to(self.device)
         except Exception as e:
-            if model_src == fallback_model:
-                raise RuntimeError(f"Text fallback tokenizer could not be loaded: {e}") from e
-            logger.warning("Failed to load text tokenizer from %s; using %s", model_src, fallback_model)
-            self.tokenizer = AutoTokenizer.from_pretrained(fallback_model)
-            loaded_src = fallback_model
-
-        try:
-            self.model = AutoModelForSequenceClassification.from_pretrained(loaded_src).to(self.device)
-        except Exception as e:
-            if loaded_src == fallback_model:
-                raise RuntimeError(f"Text fallback model could not be loaded: {e}") from e
-            logger.warning("Failed to load text model from %s; using %s", loaded_src, fallback_model)
-            self.model = AutoModelForSequenceClassification.from_pretrained(fallback_model).to(self.device)
-            self.tokenizer = AutoTokenizer.from_pretrained(fallback_model)
-            loaded_src = fallback_model
-
+            if source == DEFAULT_TEXT_MODEL:
+                raise RuntimeError(f"Text model {DEFAULT_TEXT_MODEL} could not be loaded: {e}") from e
+            logger.warning("Failed to load text model from %s; using %s", source, DEFAULT_TEXT_MODEL)
+            local_dir, source = None, DEFAULT_TEXT_MODEL
+            pin = {"revision": hub_revision(source)}
+            self.tokenizer = AutoTokenizer.from_pretrained(source, **pin)
+            self.model = AutoModelForSequenceClassification.from_pretrained(source, **pin).to(self.device)
         self.model.eval()
-        label_count = int(getattr(self.model.config, "num_labels", len(self.model.config.id2label)))
-        is_fallback = loaded_src == fallback_model
-        self.status = ModelStatus(
-            modality="text", requested_source=model_path or "", loaded_source=loaded_src,
-            mode="fallback" if is_fallback else "trained", label_count=label_count,
-            device=str(self.device), ready=True,
-            warning=(
-                "Fallback text model is multi-label; grouped scores are normalized for fusion."
-                if is_fallback else None
-            ),
-        )
 
+        config = self.model.config
+        self.labels = [str(config.id2label.get(i, config.id2label.get(str(i), ""))).strip().lower()
+                       for i in range(config.num_labels)]
+        self.index_mapped = config.num_labels == len(UNIFIED_EMOTIONS) and not any(
+            label in GOEMOTIONS_TO_UNIFIED for label in self.labels)
+        self.supported = list(UNIFIED_EMOTIONS)
+        mode, loaded_source = describe_checkpoint(config.to_dict(), source, local_dir is not None)
+        self.reliability = configured_reliability(
+            "text", _RELIABILITY_TRAINED if mode == "trained" else _RELIABILITY_PUBLIC)
+
+        warnings = []
+        if mode == "pretrained":
+            warnings.append("Pretrained third-party checkpoint used as-is; 28 multi-label "
+                            "GoEmotions scores are grouped (max per class) and normalised.")
+        if model_path and local_dir is None and model_path != DEFAULT_TEXT_MODEL:
+            warnings.append(f"Requested text model {model_path!r} not found; loaded {DEFAULT_TEXT_MODEL}.")
+        self.status = ModelStatus(
+            modality="text", requested_source=model_path or DEFAULT_TEXT_MODEL, loaded_source=loaded_source,
+            mode=mode, label_count=int(config.num_labels),
+            device=str(self.device), ready=True, warning=" ".join(warnings) or None,
+        )
 
     def predict(self, text: str) -> dict:
         """
         Classify the emotion expressed in `text`.
 
-        Args:
-            text: Transcribed speech string (or any freeform text).
-
-        Returns:
-            {
-              "probabilities": dict[emotion → float],
-              "dominant":      str,
-              "confidence":    float,
-              "text":          str   (echoed back for logging/display)
-            }
+        Returns the shared result contract: "probabilities" (8 unified keys),
+        "dominant", "confidence", "supported" (all 8), "text" (echoed back),
+        quality fields and timings.
         """
-        # Short text → uniform distribution to avoid noise-driven predictions
         captured_at = time.time()
         started = time.perf_counter()
         if not text or len(text.strip()) < 2:
-            return unavailable_result("empty_transcript", captured_at=captured_at, text=text or "")
+            return unavailable_result("empty_transcript", captured_at=captured_at, text=text or "",
+                                      supported=list(self.supported))
 
         inputs = self.tokenizer(
             text,
@@ -123,31 +121,14 @@ class TextInference:
         ).to(self.device)
 
         with torch.inference_mode():
-            logits = self.model(**inputs).logits
-            
-        # Initialize base probabilities
-        probabilities = {e: 0.0 for e in UNIFIED_EMOTIONS}
-        num_labels = len(self.model.config.id2label)
+            logits = self.model(**inputs).logits.reshape(-1)
 
-        if num_labels == len(UNIFIED_EMOTIONS):
-            # Custom 8-class model (trained locally, uses softmax)
-            probs = torch.softmax(logits, dim=-1).squeeze().cpu().numpy()
-            for i, e in enumerate(UNIFIED_EMOTIONS):
-                probabilities[e] = float(probs[i] if probs.ndim > 0 else probs)
+        if self.index_mapped:
+            probs = torch.softmax(logits, dim=-1).cpu().numpy()
+            probabilities = {e: float(p) for e, p in zip(UNIFIED_EMOTIONS, probs)}
         else:
-            # Community 28-class model (e.g. SamLowe) uses sigmoid for multi-label
-            probs = torch.sigmoid(logits).squeeze().cpu().numpy()
-            
-            import numpy as np
-            if np.sum(probs) > 0:
-                probs = probs / np.sum(probs) # Normalize to create a valid distribution
-                
-            from config.emotions import GOEMOTIONS_TO_UNIFIED
-            for i in range(num_labels):
-                label_name = self.model.config.id2label.get(i, self.model.config.id2label.get(str(i), ""))
-                label = str(label_name).lower()
-                unified = GOEMOTIONS_TO_UNIFIED.get(label, "neutral")
-                probabilities[unified] += float(probs[i] if probs.ndim > 0 else probs)
+            scores = torch.sigmoid(logits).cpu().numpy()
+            probabilities = group_scores(dict(zip(self.labels, np.asarray(scores, dtype=float))))
 
         dominant = max(probabilities, key=probabilities.get)
 
@@ -155,11 +136,12 @@ class TextInference:
             "probabilities": probabilities,
             "dominant":      dominant,
             "confidence":    probabilities[dominant],
+            "supported":     list(self.supported),
             "text":          text,
             "status":        "valid",
             "available":     True,
             "quality":       min(1.0, max(0.35, len(text.strip()) / 40.0)),
-            "model_reliability": 0.75 if self.status.mode == "fallback" else 1.0,
+            "model_reliability": self.reliability,
             "reason":        None,
             "captured_at": captured_at,
             "published_at": time.time(),

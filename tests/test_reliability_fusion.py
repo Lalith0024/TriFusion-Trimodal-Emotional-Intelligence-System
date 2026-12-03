@@ -1,3 +1,4 @@
+import pytest
 from src.fusion.inference import FusionInference
 from config.emotions import UNIFIED_EMOTIONS
 
@@ -24,3 +25,14 @@ def test_disagreement_needs_two_modalities():
     output = fusion.fuse(result("happy"), missing, missing)
     assert output["status"] == "partial"
     assert output["incongruence_score"] is None
+
+
+def test_config_reliability_prior_applies_only_without_own_value(monkeypatch):
+    import src.fusion.inference as inference
+    monkeypatch.setattr(inference, "RELIABILITY_PRIORS", {"audio": 0.5})
+    fusion = FusionInference("unused")
+    own = dict(result("sad"), model_reliability=0.9)
+    output = fusion.fuse(result("sad"), result("sad"), own)
+    assert output["modality_weights"]["audio"] == pytest.approx(0.5, abs=1e-3)
+    assert output["modality_weights"]["text"] == pytest.approx(0.9, abs=1e-3)
+    assert output["modality_weights"]["vision"] == pytest.approx(1.0, abs=1e-3)

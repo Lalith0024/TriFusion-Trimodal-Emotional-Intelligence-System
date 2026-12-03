@@ -1,0 +1,205 @@
+{
+  "evaluation": "Vision: fine-tuned EfficientNet-B0 on FER2013 public test split",
+  "command": "PYTHONPATH=. venv/bin/python evals/vision_fer2013.py",
+  "protocol": {
+    "dataset": "FER2013 test split as on disk (data/raw/fer2013/test, 7 class folders)",
+    "checkpoint": "models/vision/efficientnet_fer2013.pth (fine-tuned in this project)",
+    "checkpoint_sha256": "b0e244cc598d3ce725ff1d4b65dfd6762fec5529ea90919a861d67ac5438a08b",
+    "preprocessing": "evals/vision_fer2013.py fer_preprocess: grayscale replicated to 3 channels, Resize 224x224 bilinear, ToTensor, ImageNet mean/std",
+    "prediction": "argmax of softmax over the 7 FER2013 classes",
+    "device": "cpu, 4 threads",
+    "seed": 0
+  },
+  "n": 7178,
+  "metrics": {
+    "n": 7178,
+    "labels": [
+      "angry",
+      "disgusted",
+      "fearful",
+      "happy",
+      "neutral",
+      "sad",
+      "surprised"
+    ],
+    "accuracy": 0.679,
+    "macro_f1": 0.6442,
+    "weighted_f1": 0.6763,
+    "per_class": {
+      "angry": {
+        "precision": 0.6025,
+        "recall": 0.6503,
+        "f1": 0.6255,
+        "support": 958
+      },
+      "disgusted": {
+        "precision": 0.4059,
+        "recall": 0.7387,
+        "f1": 0.524,
+        "support": 111
+      },
+      "fearful": {
+        "precision": 0.5516,
+        "recall": 0.459,
+        "f1": 0.5011,
+        "support": 1024
+      },
+      "happy": {
+        "precision": 0.8721,
+        "recall": 0.876,
+        "f1": 0.874,
+        "support": 1774
+      },
+      "neutral": {
+        "precision": 0.6036,
+        "recall": 0.6805,
+        "f1": 0.6397,
+        "support": 1233
+      },
+      "sad": {
+        "precision": 0.5973,
+        "recall": 0.502,
+        "f1": 0.5455,
+        "support": 1247
+      },
+      "surprised": {
+        "precision": 0.7816,
+        "recall": 0.8183,
+        "f1": 0.7995,
+        "support": 831
+      }
+    },
+    "confusion_matrix": [
+      [
+        623,
+        35,
+        78,
+        27,
+        92,
+        83,
+        20
+      ],
+      [
+        16,
+        82,
+        3,
+        2,
+        3,
+        4,
+        1
+      ],
+      [
+        128,
+        34,
+        470,
+        27,
+        116,
+        155,
+        94
+      ],
+      [
+        41,
+        14,
+        27,
+        1554,
+        74,
+        30,
+        34
+      ],
+      [
+        73,
+        11,
+        57,
+        86,
+        839,
+        140,
+        27
+      ],
+      [
+        129,
+        23,
+        164,
+        48,
+        243,
+        626,
+        14
+      ],
+      [
+        24,
+        3,
+        53,
+        38,
+        23,
+        10,
+        680
+      ]
+    ]
+  },
+  "mean_probability_by_gold": {
+    "angry": {
+      "angry": 0.4827,
+      "disgusted": 0.1512,
+      "fearful": 0.1055,
+      "happy": 0.0347,
+      "neutral": 0.0876,
+      "sad": 0.1001,
+      "surprised": 0.0383
+    },
+    "disgusted": {
+      "angry": 0.1288,
+      "disgusted": 0.7426,
+      "fearful": 0.0351,
+      "happy": 0.0171,
+      "neutral": 0.0272,
+      "sad": 0.0363,
+      "surprised": 0.0131
+    },
+    "fearful": {
+      "angry": 0.1324,
+      "disgusted": 0.1453,
+      "fearful": 0.3512,
+      "happy": 0.0315,
+      "neutral": 0.0947,
+      "sad": 0.1486,
+      "surprised": 0.0963
+    },
+    "happy": {
+      "angry": 0.0405,
+      "disgusted": 0.1775,
+      "fearful": 0.037,
+      "happy": 0.6113,
+      "neutral": 0.0567,
+      "sad": 0.0341,
+      "surprised": 0.0429
+    },
+    "neutral": {
+      "angry": 0.0853,
+      "disgusted": 0.1475,
+      "fearful": 0.0725,
+      "happy": 0.0734,
+      "neutral": 0.4558,
+      "sad": 0.126,
+      "surprised": 0.0394
+    },
+    "sad": {
+      "angry": 0.1146,
+      "disgusted": 0.1462,
+      "fearful": 0.1516,
+      "happy": 0.0436,
+      "neutral": 0.1601,
+      "sad": 0.3492,
+      "surprised": 0.0348
+    },
+    "surprised": {
+      "angry": 0.0421,
+      "disgusted": 0.1191,
+      "fearful": 0.0901,
+      "happy": 0.0463,
+      "neutral": 0.0324,
+      "sad": 0.0242,
+      "surprised": 0.6459
+    }
+  },
+  "runtime_s": 372.8,
+  "cache": "evals/cache/vision_fer2013.npz"
+}

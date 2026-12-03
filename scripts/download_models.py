@@ -1,42 +1,52 @@
-import os
-from huggingface_hub import hf_hub_download
+"""Pre-download the two public checkpoints the audio and text paths use as-is.
+
+    PYTHONPATH=. python scripts/download_models.py
+
+  audio: superb/wav2vec2-base-superb-er   -> AUDIO_MODEL_PATH (models/audio/wav2vec2_ravdess)
+  text:  SamLowe/roberta-base-go_emotions -> TEXT_MODEL_PATH  (models/text/roberta_goemotions)
+
+Both are pinned to a hub commit (src/pipeline/model_status.py). A target folder
+that already holds a usable checkpoint is left untouched, so the script is
+idempotent and a no-op on a machine with local copies. Safe to run in a Docker
+build to bake the models into the image. The vision checkpoint is this
+project's own and is not downloaded here.
+"""
+
 import logging
+import os
+import sys
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
-logger = logging.getLogger(__name__)
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# This script serves as the artifact delivery mechanism for production deployment.
-# Instead of storing heavy .pth files in git (which violates .gitignore),
-# we download them at build time from a model registry.
+from src.pipeline.model_status import PROJECT_ROOT, hub_revision, resolve_local_dir  # noqa: E402
 
-HF_REPO_ID = "Lalithendra/TriFusion-models"  # Example HF hub repo
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+logger = logging.getLogger("download_models")
 
-MODELS_TO_DOWNLOAD = [
-    {"repo_file": "efficientnet_fer2013.pth", "local_path": "models/vision/efficientnet_fer2013.pth"},
-    {"repo_file": "wav2vec2_ravdess/pytorch_model.bin", "local_path": "models/audio/wav2vec2_ravdess/pytorch_model.bin"},
-    {"repo_file": "wav2vec2_ravdess/config.json", "local_path": "models/audio/wav2vec2_ravdess/config.json"},
-    {"repo_file": "roberta_goemotions/pytorch_model.bin", "local_path": "models/text/roberta_goemotions/pytorch_model.bin"},
-    {"repo_file": "roberta_goemotions/config.json", "local_path": "models/text/roberta_goemotions/config.json"},
-    {"repo_file": "fusion_mlp.pth", "local_path": "models/fusion/fusion_mlp.pth"},
+DOWNLOADS = [
+    ("AUDIO_MODEL_PATH", "models/audio/wav2vec2_ravdess", "superb/wav2vec2-base-superb-er",
+     ["config.json", "preprocessor_config.json", "pytorch_model.bin"]),
+    ("TEXT_MODEL_PATH", "models/text/roberta_goemotions", "SamLowe/roberta-base-go_emotions",
+     ["config.json", "model.safetensors", "tokenizer.json", "tokenizer_config.json",
+      "special_tokens_map.json"]),
 ]
 
-def main():
-    logger.info("Starting model checkpoint delivery...")
-    # NOTE: Since the real HF repo might not exist yet, we wrap this in a try-except.
-    # In a real production run, this should fail loudly if the repo is unreachable.
-    for model in MODELS_TO_DOWNLOAD:
-        local_dir = os.path.dirname(model["local_path"])
-        os.makedirs(local_dir, exist_ok=True)
-        try:
-            downloaded_path = hf_hub_download(
-                repo_id=HF_REPO_ID,
-                filename=model["repo_file"],
-                local_dir=os.path.dirname(local_dir),
-                local_dir_use_symlinks=False
-            )
-            logger.info(f"Successfully downloaded {model['repo_file']} to {downloaded_path}")
-        except Exception as e:
-            logger.warning(f"Could not download {model['repo_file']} from {HF_REPO_ID}. If running in demo mode, you can ignore this. Error: {e}")
+
+def main() -> int:
+    from huggingface_hub import snapshot_download
+    for env_name, default_path, hub_id, files in DOWNLOADS:
+        target = os.path.join(PROJECT_ROOT, os.getenv(env_name, default_path))  # absolute stays absolute
+        if resolve_local_dir(target):
+            logger.info("%s: local copy present at %s, skipping", hub_id, target)
+            continue
+        logger.info("%s: downloading to %s", hub_id, target)
+        snapshot_download(repo_id=hub_id, revision=hub_revision(hub_id),
+                          allow_patterns=files, local_dir=target)
+        if not resolve_local_dir(target):
+            logger.error("%s: download finished but %s is incomplete", hub_id, target)
+            return 1
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

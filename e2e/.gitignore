@@ -1,0 +1,15 @@
+# Dependencies are installed locally with `npm ci`; never commit them.
+node_modules/
+# Fixtures, clips and reports belong in the scratch folder, not in the repo.
+# These patterns are a safety net in case someone points --out or --fixtures at this folder.
+out/
+fixtures/
+reports/
+*.y4m
+*.mjpeg
+*.mjpg
+*.wav
+*.mp4
+*.npz
+.DS_Store
+npm-debug.log*

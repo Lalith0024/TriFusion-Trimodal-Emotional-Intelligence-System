@@ -51,8 +51,21 @@ training:
     lr: 0.001
 
 agent:
-  model: "llama-3.3-70b-versatile"
-  max_tokens: 512
-  temperature: 0.7
-  # Stop generating new interventions after this many in a session
+  # Groq model id; override with env GROQ_MODEL. Chosen by evals/agent_adherence.py
+  # (results in evals/results/agent_adherence.json): 4/4 messages passed the output guard.
+  model: "openai/gpt-oss-20b"
+  # Budget for the single structured decision+message call. gpt-oss is a reasoning
+  # model: reasoning tokens count against this, so keep effort low.
+  max_tokens: 400
+  # Leave empty for non-reasoning models (they reject the parameter)
+  reasoning_effort: "low"
+  temperature: 0.4
+  request_timeout_seconds: 4
+  # Stop generating new messages after this many in a session
   max_intervention_count: 5
+  # Minimum gap between generated messages within a session
+  min_seconds_between_llm_calls: 30
+  # Process-wide ceiling on LLM calls (all sessions, dashboard + API)
+  max_llm_calls_per_minute: 10
+  # Below this self-reported confidence the LLM choice is discarded for the rule-based one
+  planner_min_confidence: 0.6

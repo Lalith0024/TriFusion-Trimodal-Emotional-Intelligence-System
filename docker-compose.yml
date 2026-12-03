@@ -1,34 +1,45 @@
-version: "3.9"
-
 services:
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
 
   api:
     build: .
+    image: trifusion:latest
     ports:
       - "8000:8000"
     env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
     depends_on:
       - redis
     volumes:
-      - ./models:/app/models
+      - ./models:/app/models:ro
     command: uvicorn src.api.main:app --host 0.0.0.0 --port 8000
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 120s
+      retries: 3
 
   dashboard:
     build: .
+    image: trifusion:latest
     ports:
       - "8501:8501"
     env_file: .env
+    environment:
+      REDIS_URL: redis://redis:6379
+      PORT: "8501"
     depends_on:
-      - api
+      - redis
     volumes:
-      - ./models:/app/models
-    command: streamlit run dashboard/app.py --server.port 8501 --server.address 0.0.0.0
+      - ./models:/app/models:ro
+    # Uses the image's default CMD (Streamlit on $PORT).
 
 volumes:
   redis_data:

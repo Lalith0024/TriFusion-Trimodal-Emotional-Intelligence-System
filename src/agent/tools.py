@@ -1,110 +1,129 @@
 """
 src/agent/tools.py
 ──────────────────
-Wellness intervention tools for WellnessAgent.
+LLM access and message helpers for WellnessAgent.
 
-Each tool is a thin wrapper that:
-  1. Formats the appropriate prompt template with current emotional context.
-  2. Calls the Groq LLM (LLaMA-3.3-70B via langchain-groq).
-  3. Returns the raw string response.
-
-Design notes:
-  • get_llm() is called fresh inside each tool rather than at module import
-    time. This avoids import errors when GROQ_API_KEY is not yet set
-    (e.g., during testing without credentials).
-  • All tools are plain functions (not LangChain @tool decorated) since
-    the routing logic is handled entirely by LangGraph nodes — we don't
-    need tool-calling / function-calling format here.
-  • escalation_response() is the only tool that does NOT call the LLM —
-    it returns the pre-written ESCALATION_MESSAGE directly for reliability.
+  • plan_intervention() makes the ONLY LLM call in the agent: one structured
+    request that returns the tool choice AND the message (InterventionChoice).
+  • The Groq client is built once, lazily; with no GROQ_API_KEY no call is made.
+  • Settings come from config.yaml `agent:` (model overridable via GROQ_MODEL).
+  • template_message() is the per-tool fallback; escalation/check-in are static.
 """
 
-import os
-from langchain_groq import ChatGroq
-from langchain_core.messages import HumanMessage
-from src.agent.prompts import (
-    BREATHING_PROMPT,
-    GROUNDING_PROMPT,
-    AFFIRMATION_PROMPT,
-    COGNITIVE_REFRAME_PROMPT,
-    MUSIC_PROMPT,
-    POSITIVE_REINFORCEMENT_PROMPT,
-    ESCALATION_MESSAGE
-)
 import logging
+import os
+import re
+import threading
+import time
+from collections import deque
+from typing import Literal, Optional
+
+import yaml
+from pydantic import BaseModel, Field
+
+from src.agent.prompts import (
+    PLANNER_SYSTEM, PLANNER_CONTEXT, TEMPLATES, ESCALATION_MESSAGE, CHECK_IN_MESSAGE,
+)
 
 logger = logging.getLogger(__name__)
 
+_CONFIG_PATH = os.path.join(os.path.dirname(__file__), "../../config/config.yaml")
+with open(_CONFIG_PATH) as _f:
+    CONFIG = yaml.safe_load(_f)
+AGENT_CFG = CONFIG.get("agent", {})
 
-def get_llm() -> ChatGroq:
-    """
-    Instantiate Groq LLM client.
-    Raises ValueError if GROQ_API_KEY is not set.
-    """
+ToolName = Literal[
+    "breathing_exercise", "grounding_technique", "affirmation_generator",
+    "cognitive_reframe", "music_recommendation", "positive_reinforcement",
+]
+
+
+class InterventionChoice(BaseModel):
+    """Structured output of the single planner LLM call."""
+    tool:       ToolName
+    confidence: float = Field(ge=0.0, le=1.0)
+    rationale:  str = Field(max_length=200)
+    message:    str = Field(min_length=1, max_length=300)
+
+
+_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f<>]")
+
+
+def sanitize_transcript(text: str, max_chars: int = 500) -> str:
+    """Strip control chars / tag delimiters and truncate before prompt use."""
+    return _CONTROL_CHARS.sub(" ", text or "").strip()[:max_chars]
+
+
+_llm = None
+_llm_lock = threading.Lock()
+_recent_calls: deque = deque()   # timestamps of LLM calls in the last minute (process-wide)
+
+
+def get_llm():
+    """Return the cached structured-output Groq client, or None when no key is set."""
+    global _llm
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
-        raise ValueError("GROQ_API_KEY not set. Add it to your .env file.")
+        return None
+    with _llm_lock:
+        if _llm is None:
+            from langchain_groq import ChatGroq
+            _llm = ChatGroq(
+                groq_api_key=api_key,
+                model_name=os.getenv("GROQ_MODEL") or AGENT_CFG.get("model", "openai/gpt-oss-20b"),
+                max_tokens=AGENT_CFG.get("max_tokens", 400),
+                reasoning_effort=AGENT_CFG.get("reasoning_effort") or None,
+                temperature=AGENT_CFG.get("temperature", 0.4),
+                request_timeout=AGENT_CFG.get("request_timeout_seconds", 4),
+                max_retries=0,
+            ).with_structured_output(InterventionChoice, method="json_schema")
+        return _llm
 
-    return ChatGroq(
-        groq_api_key=api_key,
-        model_name="llama-3.3-70b-versatile",
-        max_tokens=512,
-        temperature=0.7
-    )
+
+def _within_global_budget() -> bool:
+    """Process-wide sliding-window ceiling on LLM calls (cost guard)."""
+    now = time.monotonic()
+    with _llm_lock:
+        while _recent_calls and now - _recent_calls[0] > 60:
+            _recent_calls.popleft()
+        if len(_recent_calls) >= AGENT_CFG.get("max_llm_calls_per_minute", 10):
+            return False
+        _recent_calls.append(now)
+        return True
 
 
-def _call_llm(prompt: str) -> str:
-    """Shared LLM call with basic error handling."""
+def plan_intervention(**context) -> Optional[InterventionChoice]:
+    """
+    One structured LLM call: pick a tool and write the message.
+    Returns None (caller falls back to rules + template) when there is no key,
+    the global budget is spent, the call fails, or the output is invalid.
+    """
+    llm = get_llm()
+    if llm is None or not _within_global_budget():
+        return None
+    context["user_text"] = sanitize_transcript(context.get("user_text", "")) or "(no speech)"
     try:
-        llm = get_llm()
-        return llm.invoke([HumanMessage(content=prompt)]).content
+        result = llm.invoke([
+            ("system", PLANNER_SYSTEM),
+            ("human", PLANNER_CONTEXT.format(**context)),
+        ])
+        return InterventionChoice.model_validate(result)
     except Exception as e:
-        logger.error(f"LLM call failed: {e}")
-        return "I'm here with you. Take a deep breath — you've got this."
+        # Type only: exception text can echo the prompt (user speech).
+        logger.warning("Planner LLM call failed (%s); using rule-based fallback", type(e).__name__)
+        return None
 
 
-# ---------------------------------------------------------------------------
-# Intervention tools
-# ---------------------------------------------------------------------------
-
-def breathing_exercise(emotion: str) -> str:
-    """Guided breathing exercise tailored to the detected emotion."""
-    return _call_llm(BREATHING_PROMPT.format(emotion=emotion))
-
-
-def grounding_technique(emotion: str) -> str:
-    """5-4-3-2-1 sensory grounding technique for agitation or anger."""
-    return _call_llm(GROUNDING_PROMPT.format(emotion=emotion))
-
-
-def affirmation_generator(emotion: str) -> str:
-    """Three earned affirmations for sadness or low-energy states."""
-    return _call_llm(AFFIRMATION_PROMPT.format(emotion=emotion))
-
-
-def cognitive_reframe(emotion: str, user_text: str) -> str:
-    """
-    Gentle reframe of the user's spoken words.
-    Passes the transcribed text so the LLM can respond to actual content.
-    """
-    return _call_llm(
-        COGNITIVE_REFRAME_PROMPT.format(emotion=emotion, user_text=user_text or "(no speech detected)")
-    )
-
-
-def music_recommendation(current_emotion: str) -> str:
-    """Three-track playlist to guide emotional regulation."""
-    return _call_llm(MUSIC_PROMPT.format(current_emotion=current_emotion))
-
-
-def positive_reinforcement(emotion: str) -> str:
-    """Brief, warm celebration of a positive emotional state."""
-    return _call_llm(POSITIVE_REINFORCEMENT_PROMPT.format(emotion=emotion))
+def template_message(tool: str) -> str:
+    """Short pre-written message for a tool (no LLM)."""
+    return TEMPLATES.get(tool, TEMPLATES["affirmation_generator"])
 
 
 def escalation_response() -> str:
-    """
-    Returns the pre-written crisis resource message.
-    Does NOT call the LLM — reliability is critical here.
-    """
+    """Pre-written crisis resource message. Never calls the LLM."""
     return ESCALATION_MESSAGE
+
+
+def check_in_response() -> str:
+    """Pre-written gentle check-in for sustained incongruence. Never calls the LLM."""
+    return CHECK_IN_MESSAGE
