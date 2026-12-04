@@ -56,8 +56,7 @@ async function call(path, { method = 'GET', body, type, timeout = 5000 } = {}) {
 }
 
 // The static build (gh-pages branch) adds <meta name="trifusion-static">: no API there.
-// Static hosting has no API: the gh-pages build (meta tag) and Streamlit's /app/static/.
-const STATIC_HOST = !!document.querySelector('meta[name="trifusion-static"]') || location.pathname.includes('/app/static/');
+const STATIC_HOST = !!document.querySelector('meta[name="trifusion-static"]');
 
 export class HttpBackend {
   kind = 'server';

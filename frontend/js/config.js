@@ -7,7 +7,8 @@ export const COLORS = { neutral: '#8C9096', happy: '#E3A92B', surprised: '#E8743
 // Degrees, 0 = right, counter-clockwise. Neutral is the centre.
 export const ANGLE = { happy: 25, surprised: 80, fearful: 130, angry: 172, disgusted: 214, sad: 262, calm: 322 };
 
-export const API_BASE = '/api/v1';
+// Relative to the app's folder, so it works at / and when mounted under a path (Streamlit: /trifusion/).
+export const API_BASE = new URL('../api/v1', import.meta.url).href.replace(/\/$/, '');
 export const SESSION_SECONDS = 45;
 export const TICK_MS = 500;          // vision tick to the backend, ~2 per second
 export const AUDIO_CLIP_S = 3;       // seconds of audio per upload

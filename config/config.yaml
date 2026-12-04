@@ -64,8 +64,8 @@ agent:
   # Stop generating new messages after this many in a session
   max_intervention_count: 5
   # Minimum gap between generated messages within a session
-  min_seconds_between_llm_calls: 30
+  min_seconds_between_llm_calls: 12
   # Process-wide ceiling on LLM calls (all sessions, dashboard + API)
-  max_llm_calls_per_minute: 10
+  max_llm_calls_per_minute: 25
   # Below this self-reported confidence the LLM choice is discarded for the rule-based one
   planner_min_confidence: 0.6

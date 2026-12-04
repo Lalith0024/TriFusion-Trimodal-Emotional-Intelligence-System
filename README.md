@@ -12,12 +12,12 @@
   <img alt="LangGraph" src="https://img.shields.io/badge/LangGraph-agent-1C3C3C?logo=langchain&logoColor=white">
   <img alt="Docker" src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
   <br>
-  <a href="#run-it-locally"><img alt="Live demo: coming soon" src="https://img.shields.io/badge/Live_demo-coming_soon-C2410C"></a>
+  <a href="https://trifusion-trimodal-emotional-intelligence-system.streamlit.app/"><img alt="Live demo" src="https://img.shields.io/badge/Live_demo-open-C2410C"></a>
 </p>
 
 **What it is:** a web app that reads your face, your tone of voice and your words at the same time, and tells you when they don't match. Saying "I'm fine" with a sad face is exactly what it is built to catch.
 
-> **Live demo: coming soon.** It isn't deployed yet. Until it is, [run it locally](#run-it-locally); it takes about five minutes.
+> **[Live demo](https://trifusion-trimodal-emotional-intelligence-system.streamlit.app/)**: face, voice, words and the agent, all from the real models, on Streamlit Community Cloud's free tier. If it has been idle, the first visit takes a minute or two to wake up and load the models.
 
 ## See it in 10 seconds
 
@@ -134,7 +134,7 @@ cp .env.example .env            # add GROQ_API_KEY if you have one
 docker compose up --build api   # http://localhost:8000
 ```
 
-The image is CPU-only. Note that the image's default command starts the older Streamlit dashboard; the `api` service in `docker-compose.yml` runs the web app above.
+The image is CPU-only and starts the web app above on port 7860, with the models baked in.
 
 </details>
 
@@ -168,7 +168,7 @@ src/
 config/            config.yaml (thresholds, agent limits), unified 8-emotion mapping
 evals/             reproducible evaluations + results/*.json
 tests/  e2e/       pytest suites; fake-webcam browser rig
-dashboard/         older Streamlit dashboard
+dashboard/         Streamlit Cloud entry: serves the web app and its API (app.py), plus the older dashboard
 ```
 
 </details>

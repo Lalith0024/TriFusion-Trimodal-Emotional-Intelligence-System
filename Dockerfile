@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1
 # TriFusion — CPU-only image (Hugging Face Spaces / docker compose).
-#   default CMD : Streamlit dashboard on $PORT (7860, the HF Spaces port)
-#   API         : override the command, e.g.
-#                 uvicorn src.api.main:app --host 0.0.0.0 --port 8000
+#   CMD: the full app (web frontend + live API) on $PORT, 7860 = the HF Spaces port.
+#   Models (Wav2Vec2, RoBERTa, Whisper tiny) are baked in at build time.
 
 # ── Stage 1: build the virtualenv ────────────────────────────────────────────
 FROM python:3.11-slim-bookworm AS builder
@@ -52,9 +51,14 @@ WORKDIR /app
 COPY --chown=app:app . .
 USER app
 
-EXPOSE 7860 8000
+# Bake the server-side models into the image: no download on the first visit.
+RUN PYTHONPATH=. python scripts/download_models.py \
+ && python -c "import whisper; whisper.load_model('tiny')"
+
+EXPOSE 7860
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
-    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/_stcore/health' % os.environ.get('PORT', '7860'), timeout=4)"
+    CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ.get('PORT', '7860'), timeout=4)"
 
-CMD ["sh", "-c", "exec streamlit run dashboard/app.py --server.port ${PORT:-7860} --server.address 0.0.0.0 --server.headless true --server.fileWatcherType none --browser.gatherUsageStats false"]
+# One worker: sessions and models live in process memory.
+CMD ["sh", "-c", "exec uvicorn src.api.main:app --host 0.0.0.0 --port ${PORT:-7860} --workers 1 --no-access-log"]

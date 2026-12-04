@@ -144,8 +144,10 @@ def emotion_router(state: AgentState) -> AgentState:
     wait = _MIN_INTERVAL_S - (_now() - state.last_llm_at)
     if wait > 0:
         return route("hold", f"gate: rate limit, {wait:.0f}s until next message")
-    if frame.dominant_emotion == state.last_message_emotion and incongruence < _INCONGRUENCE_HIGH:
-        return route("hold", f"gate: emotion unchanged ({frame.dominant_emotion})")
+    # Same emotion and nothing new said: keep the last message. New speech always gets an answer.
+    if (frame.dominant_emotion == state.last_message_emotion and incongruence < _INCONGRUENCE_HIGH
+            and not (frame.user_text or "").strip()):
+        return route("hold", f"gate: emotion unchanged ({frame.dominant_emotion}), nothing new said")
     return route("plan", f"gate: emotion {frame.dominant_emotion}, incongruence {incongruence:.2f}")
 
 

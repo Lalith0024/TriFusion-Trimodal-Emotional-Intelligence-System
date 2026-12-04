@@ -53,8 +53,9 @@ CSP = (
     "connect-src 'self' blob: https://cdn.jsdelivr.net; worker-src 'self'; "
     "object-src 'none'; base-uri 'none'; form-action 'none'"
 )
-# Hugging Face shows a Space inside an iframe on huggingface.co.
-FRAME_ANCESTORS = " ".join(os.getenv("FRAME_ANCESTORS", "'self' https://huggingface.co").split())
+# Hugging Face shows a Space inside an iframe on huggingface.co; the Streamlit app embeds it too.
+FRAME_ANCESTORS = " ".join(os.getenv(
+    "FRAME_ANCESTORS", "'self' https://huggingface.co https://*.streamlit.app").split())
 # Swagger UI is one generated page with an inline script and CDN assets; it shows no user content.
 DOCS_CSP = (
     "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "

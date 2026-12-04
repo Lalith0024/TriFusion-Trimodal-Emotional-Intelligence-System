@@ -51,6 +51,13 @@ def test_emotion_router_reinforce():
     new_state = emotion_router(state)
     assert new_state.routing_decision == "plan"  # planner picks positive_reinforcement
 
+def test_emotion_router_answers_new_speech_even_when_the_emotion_is_unchanged():
+    state = AgentState(last_message_emotion="happy", last_llm_at=0.0)
+    state.current_frame = create_dummy_frame("happy", 0.4)
+    assert emotion_router(state).routing_decision == "hold"      # nothing new said
+    state.current_frame.user_text = "Work went well and I am excited about the weekend."
+    assert emotion_router(state).routing_decision == "plan"      # new speech gets a reply
+
 def test_emotion_router_idle_max_interventions():
     state = AgentState(consecutive_high_incongruence=0, intervention_count=5)
     state.current_frame = create_dummy_frame("fearful", 0.8)

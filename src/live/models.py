@@ -66,6 +66,20 @@ def synthetic_results(waveform: np.ndarray) -> Tuple[dict, dict]:
     return result(voice), result(words, text=_SIM_TRANSCRIPTS[words])
 
 
+def _download_missing_checkpoints() -> None:
+    """A fresh host (Streamlit Cloud) has no weights yet: fetch the pinned ones once. No-op otherwise."""
+    try:
+        import importlib.util
+        from pathlib import Path
+        script = Path(__file__).resolve().parents[2] / "scripts" / "download_models.py"
+        spec = importlib.util.spec_from_file_location("trifusion_download_models", script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.main()
+    except Exception:
+        logger.warning("Model download failed; missing models will report unavailable", exc_info=True)
+
+
 class ModelService:
     """Lazy, thread-safe, load-once bundle of the server-side models."""
 
@@ -123,6 +137,7 @@ class ModelService:
             torch.set_num_threads(self._settings.torch_threads)
         except Exception:
             logger.warning("Could not set torch thread count", exc_info=True)
+        _download_missing_checkpoints()
         self._load_one("audio", self._load_audio)
         self._load_one("text", self._load_text)
         self._loaded.set()

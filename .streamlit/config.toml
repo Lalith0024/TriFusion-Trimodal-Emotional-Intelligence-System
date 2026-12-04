@@ -1,6 +1,2 @@
 [client]
 showSidebarNavigation = false
-
-[server]
-# Serves dashboard/static (a link to frontend/) at /app/static/: the web app itself.
-enableStaticServing = true

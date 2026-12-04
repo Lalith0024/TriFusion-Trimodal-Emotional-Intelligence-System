@@ -30,7 +30,7 @@ def test_header_csp_matches_the_meta_tag_and_limits_embedding(client):
     assert meta == main.CSP
     for path in ("/", "/js/face-worker.js", "/api/v1/health", "/no-such-file"):
         assert client.get(path).headers["content-security-policy"] == \
-            f"{main.CSP}; frame-ancestors 'self' https://huggingface.co"
+            f"{main.CSP}; frame-ancestors 'self' https://huggingface.co https://*.streamlit.app"
     docs = client.get("/docs")
     assert docs.status_code == 200 and "'unsafe-inline'" in docs.headers["content-security-policy"]
     assert "'unsafe-inline'" not in main.CSP and "'unsafe-eval'" not in main.CSP

@@ -150,7 +150,8 @@ export class Session {
       this.adopt(r);
       this.lastTick = r;
       this.ticks.push(tickRecord(t, r.fusion, seen ? { dominant: f.dominant, confidence: f.confidence, probabilities: f.probabilities } : null, this.audio, this.text));
-      if (r.agent.message && !this.messages.some((m) => m.message === r.agent.message)) {
+      // Only real agent runs are kept (they carry a trace); the idle placeholder is not a reply.
+      if (r.agent.message && r.agent.trace.length && !this.messages.some((m) => m.message === r.agent.message)) {
         this.messages.push({ t: Math.round(t), message: r.agent.message, source: r.agent.source, escalated: r.agent.escalated });
         if (this.messages.length > 6) this.messages.shift();
       }
