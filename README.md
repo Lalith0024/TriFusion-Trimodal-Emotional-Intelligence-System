@@ -193,6 +193,7 @@ Only measured figures are listed. Anything still to measure says so.
 | Face inference in the browser | **~45–65 ms** per frame | Laptop CPU, ONNX Runtime Web (wasm) |
 | Face readings | **~6 per second** | Same setup |
 | Demo clip | **5 / 5** expression segments matched | neutral, happy, surprised, sad, angry ([credits and per-segment table](frontend/media/CREDITS.md)) |
+| Face on real video (crop calibration) | balanced accuracy 0.41 → 0.53 | RAVDESS video, 4 actors, 624 frames; tuned on 2 actors, checked on 2 unseen (0.40 → 0.47). Sad recall 0.11 → 0.53; no sad face read as happy |
 | Voice model accuracy | being measured | Pretrained `superb/wav2vec2-base-superb-er` (4 classes), not fine-tuned by us |
 | Words model accuracy | being measured | Pretrained `SamLowe/roberta-base-go_emotions`, mapped to the 8 shared emotions |
 | Fusion / incongruence vs. human labels | being measured | No labelled multimodal test set yet |

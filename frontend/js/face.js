@@ -13,9 +13,11 @@ export const FACE_CONFIG = {
   inputSize: 224,
   labels: ['angry', 'disgusted', 'fearful', 'happy', 'neutral', 'sad', 'surprised'], // model output order
   boxSide: 'max',                    // which detector-box side sets the square: 'max' | 'w' | 'h'
-  cropPadding: 0.10,                 // margin on each side of the square, as a fraction of that side (negative = tighter)
+  // Crop calibrated on RAVDESS video (4 actors, 624 frames, tuned on 2, checked on 2 unseen): a tight, slightly raised
+  // crop matches FER2013's framing. Balanced accuracy 0.41 -> 0.53, sad recall 0.11 -> 0.53, no sad read as happy.
+  cropPadding: -0.10,                // margin on each side of the square, as a fraction of that side (negative = tighter)
   cropOffsetX: 0,                    // shift of the crop centre, as a fraction of the crop side (+ = right in the unmirrored frame)
-  cropOffsetY: 0,                    // (+ = down)
+  cropOffsetY: -0.05,                // (+ = down)
   trainResolution: null,             // e.g. 48: area-average the crop down to 48x48 first, then upscale to inputSize
   grayscale: true,                   // FER2013 is grayscale: luminance replicated to 3 channels
   mean: [0.485, 0.456, 0.406],       // ImageNet
