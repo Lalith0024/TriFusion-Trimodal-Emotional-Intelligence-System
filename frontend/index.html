@@ -59,44 +59,56 @@
   <section data-view="landing" class="landing">
     <div class="hero">
       <div class="hero__text">
-        <p class="eyebrow rise d1">Trimodal emotion AI · live in your browser</p>
+        <p class="eyebrow rise d1">Face + voice + words → one reading</p>
         <h1 tabindex="-1" class="rise d2">Notices when your face, voice and words disagree.</h1>
-        <p class="lead rise d3">Three models read you at once. TriFusion shows the moment they stop telling the same story.</p>
+        <p class="lead rise d3">Three models read you at once and fuse what they see. When your smile says one thing and your words another, TriFusion catches it and replies gently.</p>
         <div class="cta rise d4">
           <a class="btn btn--accent btn--xl" href="#/live"><svg class="ic" aria-hidden="true"><use href="#i-cam"/></svg>Try it live<span class="btn__go"><svg class="ic" aria-hidden="true"><use href="#i-arrow"/></svg></span></a>
           <p class="cta__reassure"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-lock"/></svg>45 seconds · your video never leaves this device · nothing stored</p>
         </div>
         <a class="link-secondary rise d5" href="#/demo"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-play"/></svg>Or watch the 10-second demo, no camera needed</a>
       </div>
-      <figure class="hero__art rise d3" aria-label="Animated example: three signals drifting on an emotion compass">
-        <svg viewBox="0 -6 320 306" aria-hidden="true" id="hero-compass">
-          <circle class="ha-ring" cx="160" cy="150" r="112"/>
-          <circle class="ha-ring" cx="160" cy="150" r="56"/>
-          <g class="ha-labels">
-            <text x="278" y="94">Happy</text><text x="184" y="24">Surprised</text><text x="76" y="48">Fearful</text>
-            <text x="22" y="134">Angry</text><text x="44" y="228">Disgusted</text><text x="142" y="288">Sad</text><text x="268" y="234">Calm</text>
-            <text x="160" y="154">Neutral</text>
-          </g>
-          <polygon class="ha-tri" id="ha-tri" points="246,108 148,228 200,92"/>
-          <g class="ha-dot" id="ha-f"><circle r="13"/><text y="4">F</text></g>
-          <g class="ha-dot" id="ha-v"><circle r="13"/><text y="4">V</text></g>
-          <g class="ha-dot" id="ha-w"><circle r="13"/><text y="4">W</text></g>
-        </svg>
-        <figcaption>
-          <span class="ha-quote" id="ha-quote">“Your face says happy, your voice says sad.”</span>
-          <span class="ha-key"><i class="k-f">F</i>face <i class="k-v">V</i>voice <i class="k-w">W</i>words · far apart means they disagree</span>
-        </figcaption>
+      <figure class="story rise d3" id="story" data-scene="0">
+        <figcaption class="sr">Example: someone says “I’m fine, just tired of everything” while smiling. Face reads happy, voice and words read sad, so agreement drops and the agent gently checks in.</figcaption>
+        <div class="story__head">
+          <p class="story__k"><span class="story__rec" aria-hidden="true"></span>Example reading</p>
+          <div class="story__tabs" role="group" aria-label="Choose an example">
+            <button type="button" class="story__tab" data-go="0" aria-pressed="true">They disagree</button>
+            <button type="button" class="story__tab" data-go="1" aria-pressed="false">They agree</button>
+          </div>
+        </div>
+        <div class="story__body" aria-hidden="true">
+          <p class="story__said"><span class="story__q" data-s="said"></span><span class="story__how" data-s="how"></span></p>
+          <ol class="story__sigs">
+            <li class="sig" data-sig="0"><span class="sig__k"><svg class="ic ic--sm"><use href="#i-face"/></svg>Face</span><span class="sig__v"></span><span class="sig__bar"><i></i></span></li>
+            <li class="sig" data-sig="1"><span class="sig__k"><svg class="ic ic--sm"><use href="#i-wave"/></svg>Voice</span><span class="sig__v"></span><span class="sig__bar"><i></i></span></li>
+            <li class="sig" data-sig="2"><span class="sig__k"><svg class="ic ic--sm"><use href="#i-words"/></svg>Words</span><span class="sig__v"></span><span class="sig__bar"><i></i></span></li>
+          </ol>
+          <svg class="story__wires" viewBox="0 0 300 40" preserveAspectRatio="none">
+            <path class="w-f" d="M50 0C50 22 150 18 150 40"/><path class="w-v" d="M150 0V40"/><path class="w-w" d="M250 0C250 22 150 18 150 40"/>
+          </svg>
+          <div class="meter">
+            <p class="meter__head"><span class="meter__k"><svg class="ic ic--sm"><use href="#i-gauge"/></svg>Agreement</span><b class="meter__word" data-s="word"></b></p>
+            <div class="meter__track"><i class="meter__z"></i><i class="meter__z"></i><i class="meter__z"></i><span class="meter__pos"><i></i></span></div>
+            <p class="meter__ends"><span>Disagree</span><span>Agree</span></p>
+          </div>
+          <div class="reply">
+            <span class="reply__k"><svg class="ic ic--sm"><use href="#i-agent"/></svg>Agent</span>
+            <p class="reply__msg"><span class="reply__dots"><i></i><i></i><i></i></span><span class="reply__txt" data-s="reply"></span></p>
+          </div>
+        </div>
       </figure>
     </div>
 
     <section class="band" aria-labelledby="band-h">
-      <p class="eyebrow">Under the hood</p>
-      <h2 id="band-h" class="section-title">Three signals, read at the same time</h2>
-      <div class="mods">
+      <p class="eyebrow">What the name means</p>
+      <h2 id="band-h" class="section-title">Three signals in. One reading out.</h2>
+      <p class="band__lead">Each signal can be wrong on its own. Fused, they are steadier, and when they clash, that clash is the finding.</p>
+      <div class="mods mods--eq">
         <article class="mod card-hover" data-emotion="happy"><svg class="ic ic--lg" aria-hidden="true"><use href="#i-face"/></svg><h3>Face</h3><p>Expression, several times a second.</p><p class="mod__model">BlazeFace + EfficientNet-B0</p><span class="tag">In your browser</span></article>
         <article class="mod card-hover" data-emotion="sad"><svg class="ic ic--lg" aria-hidden="true"><use href="#i-wave"/></svg><h3>Voice</h3><p>Tone of voice, every 3 seconds.</p><p class="mod__model">Wav2Vec2</p><span class="tag">Server</span></article>
         <article class="mod card-hover" data-emotion="calm"><svg class="ic ic--lg" aria-hidden="true"><use href="#i-words"/></svg><h3>Words</h3><p>What you said, and how it feels.</p><p class="mod__model">Whisper → RoBERTa</p><span class="tag">Server</span></article>
-        <article class="mod mod--fuse card-hover"><svg class="ic ic--lg" aria-hidden="true"><use href="#i-fuse"/></svg><h3>Agreement</h3><p>Fused, compared, then answered by a small agent.</p><p class="mod__model">Reliability-weighted fusion · LangGraph</p><span class="tag">Server</span></article>
+        <article class="mod mod--fuse card-hover"><svg class="ic ic--lg" aria-hidden="true"><use href="#i-fuse"/></svg><h3>Agreement</h3><p>Fused, checked for disagreement, then answered by a small agent.</p><p class="mod__model">Reliability-weighted fusion · LangGraph</p><span class="tag">Server</span></article>
       </div>
       <a class="link-more" href="#/how">See the full architecture <svg class="ic ic--sm" aria-hidden="true"><use href="#i-arrow"/></svg></a>
     </section>
@@ -200,10 +212,17 @@
       </div>
 
       <aside class="readouts" aria-label="Live readings">
-        <div class="rcard verdict">
-          <p class="rcard__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fuse"/></svg>Right now</p>
-          <p class="verdict__line" data-r="verdict">Waiting for the first reading.</p>
-          <p class="verdict__sub" data-r="verdict-sub"></p>
+        <div class="rcard now" data-r="now" data-zone="">
+          <div class="now__head">
+            <p class="rcard__k"><svg class="ic ic--sm" aria-hidden="true"><use href="#i-fuse"/></svg>Right now</p>
+            <span class="now__state" data-r="verdict">Waiting</span>
+          </div>
+          <p class="now__main is-off" data-r="now-main"><span class="now__emo" data-r="now-emo">–</span><span class="now__conf" data-r="now-conf"></span></p>
+          <div class="now__mods">
+            <div class="nm is-off" data-now="face"><span class="nm__k">Face</span><span class="nm__v">–</span><span class="nm__bar" aria-hidden="true"><i></i></span></div>
+            <div class="nm is-off" data-now="voice"><span class="nm__k">Voice</span><span class="nm__v">–</span><span class="nm__bar" aria-hidden="true"><i></i></span></div>
+            <div class="nm is-off" data-now="words"><span class="nm__k">Words</span><span class="nm__v">–</span><span class="nm__bar" aria-hidden="true"><i></i></span></div>
+          </div>
         </div>
         <div class="rcard gauge is-off" data-r="gauge">
           <svg viewBox="0 0 120 74" aria-hidden="true">
@@ -277,54 +296,27 @@
   <section data-view="how" class="page" hidden>
     <header class="page-head">
       <p class="eyebrow">How it works</p>
-      <h1 tabindex="-1">Three signals, one question: do they agree?</h1>
-      <p class="lead">What happens to your camera and microphone, step by step.</p>
+      <h1 tabindex="-1">From camera and mic to one calm reply.</h1>
+      <p class="lead">Follow the data: what stays in your browser, what reaches the server, and where disagreement is measured.</p>
     </header>
-    <div class="how">
-      <ol class="flow">
-        <li class="card-hover"><svg class="ic ic--lg" aria-hidden="true"><use href="#i-face"/></svg><div><h2>Face, in your browser</h2><ul><li>BlazeFace finds your face</li><li>EfficientNet-B0 reads the expression, 6 times a second</li><li>Video never leaves the device, only numbers do</li></ul></div></li>
-        <li class="card-hover"><svg class="ic ic--lg" aria-hidden="true"><use href="#i-wave"/></svg><div><h2>Voice and words, on the server</h2><ul><li>3-second microphone clips</li><li>Wav2Vec2 reads tone; Whisper transcribes, RoBERTa reads the text</li><li>Clips are dropped once read</li></ul></div></li>
-        <li class="card-hover"><svg class="ic ic--lg" aria-hidden="true"><use href="#i-gauge"/></svg><div><h2>Fusion and agreement</h2><ul><li>Readings weighted by how reliable each one is</li><li>Symmetric KL divergence = the agreement gauge</li></ul></div></li>
-        <li class="card-hover"><svg class="ic ic--lg" aria-hidden="true"><use href="#i-agent"/></svg><div><h2>The agent</h2><ul><li>A LangGraph agent writes one short, calm reply</li><li>Safety gates run first; every reply shows its trace</li></ul></div></li>
-      </ol>
-      <figure class="diagram">
-        <svg viewBox="0 0 420 600" role="img" aria-labelledby="dg-t dg-d">
-          <title id="dg-t">TriFusion architecture</title>
-          <desc id="dg-d">In the browser, the webcam feeds a face detector and then EfficientNet-B0, and the microphone is cut into three-second clips. On the server, Wav2Vec2 reads the voice, and Whisper then RoBERTa read the words. All three feed reliability-weighted fusion with symmetric-KL incongruence, which feeds a LangGraph agent with safety gates.</desc>
-          <rect class="dg-zone" x="6" y="6" width="408" height="218" rx="8"/>
-          <text class="dg-zt" x="18" y="27">In your browser</text>
-          <rect class="dg-zone dg-zone--srv" x="6" y="240" width="408" height="352" rx="8"/>
-          <text class="dg-zt" x="98" y="261">On the server</text>
-          <g class="dg-box"><rect x="18" y="40" width="124" height="40" rx="6"/><text x="80" y="65">Webcam</text></g>
-          <g class="dg-box"><rect x="18" y="104" width="124" height="40" rx="6"/><text x="80" y="129">Face detector</text></g>
-          <g class="dg-box"><rect x="18" y="168" width="124" height="44" rx="6"/><text x="80" y="187">EfficientNet-B0</text><text class="dg-sub" x="80" y="203">ONNX, in the page</text></g>
-          <g class="dg-box"><rect x="166" y="40" width="236" height="40" rx="6"/><text x="284" y="65">Microphone</text></g>
-          <g class="dg-box"><rect x="166" y="104" width="236" height="40" rx="6"/><text x="284" y="129">3 s clips, 16 kHz</text></g>
-          <g class="dg-box"><rect x="166" y="276" width="110" height="44" rx="6"/><text x="221" y="295">Wav2Vec2</text><text class="dg-sub" x="221" y="311">voice</text></g>
-          <g class="dg-box"><rect x="292" y="276" width="110" height="44" rx="6"/><text x="347" y="295">Whisper</text><text class="dg-sub" x="347" y="311">speech to text</text></g>
-          <g class="dg-box"><rect x="292" y="344" width="110" height="44" rx="6"/><text x="347" y="363">RoBERTa</text><text class="dg-sub" x="347" y="379">words</text></g>
-          <g class="dg-box dg-box--key"><rect x="18" y="424" width="384" height="52" rx="6"/><text x="210" y="446">Reliability-weighted fusion</text><text class="dg-sub" x="210" y="463">symmetric-KL incongruence = agreement</text></g>
-          <g class="dg-box"><rect x="18" y="512" width="384" height="52" rx="6"/><text x="210" y="534">LangGraph agent</text><text class="dg-sub" x="210" y="551">safety gates before any reply</text></g>
-          <g class="dg-arrow">
-            <path d="M80 80v20"/><path d="M80 144v20"/>
-            <path d="M284 80v20"/>
-            <path d="M221 144v128"/><path d="M347 144v128"/>
-            <path d="M347 320v20"/>
-            <path d="M80 212v208"/><path d="M221 320v100"/><path d="M347 388v32"/>
-            <path d="M210 476v32"/>
-          </g>
-          <g class="dg-head">
-            <path d="M76 98l4 6 4-6z"/><path d="M76 162l4 6 4-6z"/><path d="M280 98l4 6 4-6z"/>
-            <path d="M217 270l4 6 4-6z"/><path d="M343 270l4 6 4-6z"/><path d="M343 338l4 6 4-6z"/>
-            <path d="M76 418l4 6 4-6z"/><path d="M217 418l4 6 4-6z"/><path d="M343 418l4 6 4-6z"/>
-            <path d="M206 506l4 6 4-6z"/>
-          </g>
-          <text class="dg-note" x="88" y="330">numbers only,</text>
-          <text class="dg-note" x="88" y="345">no video</text>
-        </svg>
-        <figcaption class="fine">Video is processed on your device. Only emotion probabilities and short audio clips reach the server.</figcaption>
-      </figure>
-    </div>
+
+    <figure class="arch" aria-labelledby="arch-t">
+      <div class="arch__top">
+        <h2 id="arch-t" class="arch__t">Live architecture</h2>
+        <ul class="arch__keys" aria-label="Colour key">
+          <li class="k-f">Face</li><li class="k-v">Voice</li><li class="k-w">Words</li><li class="k-x">Fused</li><li class="k-a">Agreement and reply</li>
+        </ul>
+      </div>
+      <div class="arch__cv" id="arch"></div>
+      <p class="arch__info" id="dg-info" aria-live="polite" data-idle="Hover, tap or tab to a step to see what it does.">Hover, tap or tab to a step to see what it does.</p>
+    </figure>
+
+    <ol class="flow">
+      <li class="card-hover"><span class="flow__n" aria-hidden="true">1</span><svg class="ic ic--lg" aria-hidden="true"><use href="#i-face"/></svg><h2>Face, in your browser</h2><ul><li>BlazeFace finds your face</li><li>EfficientNet-B0 reads the expression, 6 times a second</li><li>Video never leaves the device, only numbers do</li></ul></li>
+      <li class="card-hover"><span class="flow__n" aria-hidden="true">2</span><svg class="ic ic--lg" aria-hidden="true"><use href="#i-wave"/></svg><h2>Voice and words, on the server</h2><ul><li>3-second microphone clips</li><li>Wav2Vec2 reads tone; Whisper transcribes, RoBERTa reads the text</li><li>Clips are dropped once read</li></ul></li>
+      <li class="card-hover"><span class="flow__n" aria-hidden="true">3</span><svg class="ic ic--lg" aria-hidden="true"><use href="#i-gauge"/></svg><h2>Fusion and agreement</h2><ul><li>Each reading weighted by how reliable it is</li><li>Jensen–Shannon distance between the signals drives the agreement gauge</li></ul></li>
+      <li class="card-hover"><span class="flow__n" aria-hidden="true">4</span><svg class="ic ic--lg" aria-hidden="true"><use href="#i-agent"/></svg><h2>The agent</h2><ul><li>Safety gates run first, with no model</li><li>One Groq call writes one short, calm reply</li><li>Every reply shows its trace</li></ul></li>
+    </ol>
 
     <div class="sec-head sec-head--page"><h2 id="models" class="section-title" tabindex="-1">The models</h2><p>Five small models and one agent. Held-out metrics are added once the evaluation audit is finished.</p></div>
     <div class="tablewrap" tabindex="0" role="region" aria-label="Models table">

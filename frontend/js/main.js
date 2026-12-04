@@ -8,14 +8,15 @@ import * as live from './live.js';
 import * as demo from './demo.js';
 import * as results from './results.js';
 import * as history from './history.js';
+import * as how from './how.js';
 
 const VIEWS = {
   '': ['landing', 'TriFusion · does your face agree with your words?', landing],
   live: ['studio', 'Live session · TriFusion', live, 'live'],
   demo: ['studio', 'Demo · TriFusion', demo, 'demo'],
   results: ['results', 'Results · TriFusion', results, 'history'],
-  how: ['how', 'How it works · TriFusion'],
-  models: ['how', 'Models · TriFusion'],
+  how: ['how', 'How it works · TriFusion', how],
+  models: ['how', 'Models · TriFusion', how, 'how'],
   history: ['history', 'Your sessions · TriFusion', history, 'history'],
 };
 let current = null, first = true;

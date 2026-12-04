@@ -54,7 +54,8 @@ export function verdictFor(st, agree, fusedDominant) {
 export class Readouts {
   constructor(root) {
     this.el = {
-      verdict: $('[data-r="verdict"]', root), verdictSub: $('[data-r="verdict-sub"]', root),
+      verdict: $('[data-r="verdict"]', root), now: $('[data-r="now"]', root),
+      nowMain: $('[data-r="now-main"]', root), nowEmo: $('[data-r="now-emo"]', root), nowConf: $('[data-r="now-conf"]', root),
       gaugeNeedle: $('[data-r="needle"]', root), gaugeVal: $('[data-r="agree-val"]', root), gaugeWord: $('[data-r="agree-word"]', root), gauge: $('[data-r="gauge"]', root),
       agent: $('[data-r="agent"]', root), agentMsg: $('[data-r="agent-msg"]', root), agentSrc: $('[data-r="agent-src"]', root),
       why: $('[data-r="why"]', root), trace: $('[data-r="trace"]', root), heard: $('[data-r="heard"]', root),
@@ -62,6 +63,11 @@ export class Readouts {
     this.lanes = Object.fromEntries(MODS.map((m) => {
       const r = $(`[data-lane="${m}"]`, root);
       return [m, { row: r, val: $('.lane__val', r), tag: $('.lane__tag', r) }];
+    }));
+    // "Right now" rows: value text plus a confidence bar that glides every frame.
+    this.now = Object.fromEntries(MODS.map((m) => {
+      const r = $(`[data-now="${m}"]`, root);
+      return [m, { row: r, val: $('.nm__v', r), bar: $('.nm__bar i', r), shown: 0, set: -1, emo: '' }];
     }));
     this.compass = hidpi($('[data-r="compass"]', root));
     this.laneCv = hidpi($('[data-r="lanes"]', root));
@@ -140,6 +146,12 @@ export class Readouts {
       d.a += ((on ? 1 : 0) - d.a) * ease(dt, 0.25);
     }
     if (this.agree != null) this.needle += (this.agree - this.needle) * ease(dt, 0.4);
+    for (const m of MODS) {
+      const s = this.st[m], n = this.now[m], target = s.available && s.dominant ? s.confidence : 0;
+      n.shown += (target - n.shown) * ease(dt, 0.18);
+      const w = Math.round(n.shown * 200) / 200;
+      if (w !== n.set) { n.set = w; n.bar.style.transform = `scaleX(${w})`; }
+    }
     this.drawCompass();
     this.drawLanes(t);
     const angle = this.agree == null ? null : Math.round((this.needle - 0.5) * 1800) / 10;
@@ -159,11 +171,7 @@ export class Readouts {
       setText(L.tag, s.scripted ? 'Scripted' : '');
     }
     const v = verdictFor(this.st, this.agree, this.fused ? this.fused.dominant_emotion : null);
-    setText(this.el.verdict, v || this.idle);
-    this.el.verdict.parentElement.classList.toggle('is-split', this.agree != null && this.agree < 0.3);
-    setText(this.el.verdictSub, this.agree == null
-      ? (MODS.filter((m) => this.st[m].available).length > 1 ? 'Agreement is computed on the next reading.' : 'Agreement needs two signals.')
-      : `Agreement ${this.agree.toFixed(2)} of 1${this.fused ? ` · combined reading: ${this.fused.dominant_emotion}` : ''}`);
+    this.flushNow();
     setText(this.el.gaugeVal, this.agree == null ? '' : this.agree.toFixed(2));
     setText(this.el.gaugeWord, this.agree == null ? 'Needs two signals' : agreementWord(this.agree));
     this.el.gauge.classList.toggle('is-off', this.agree == null);
@@ -171,6 +179,36 @@ export class Readouts {
     // screen readers: only when the sentence itself changes, at most every 6 s
     const now = performance.now();
     if (!force && v && v !== this.announced && now - (this.announcedAt || 0) > 6000) { this.announced = v; this.announcedAt = now; announce(v); }
+  }
+
+  // The compact "Right now" card: the combined emotion, a short agreement state and one row per signal.
+  flushNow() {
+    const on = MODS.filter((m) => this.st[m].available && this.st[m].dominant);
+    const zone = this.agree == null ? '' : agreementWord(this.agree);
+    const state = !on.length ? 'Waiting' : on.length === 1 ? 'One signal' : this.agree == null ? 'Comparing…'
+      : `${{ Agree: 'In sync', Mixed: 'Mixed', Disagree: 'Split' }[zone]} · ${this.agree.toFixed(2)}`;
+    setText(this.el.verdict, state);
+    if (this.el.now.dataset.zone !== zone) this.el.now.dataset.zone = zone;
+    // headline: the fused reading, or the only signal there is
+    const main = this.fused ? { e: this.fused.dominant_emotion, c: this.fused.confidence } : on.length === 1 ? { e: this.st[on[0]].dominant, c: this.st[on[0]].confidence } : null;
+    const emo = main ? main.e : '';
+    if ((this.el.nowMain.dataset.emotion || '') !== emo) {
+      this.el.nowMain.dataset.emotion = emo;
+      this.el.nowMain.dataset.flip = this.el.nowMain.dataset.flip === 'a' ? 'b' : 'a'; // replays the pop
+    }
+    this.el.nowMain.classList.toggle('is-off', !main);
+    setText(this.el.nowEmo, main ? label(main.e) : on.length ? '…' : '–');
+    setText(this.el.nowConf, main && Number.isFinite(main.c) && main.c > 0 ? pct(main.c) : '');
+    for (const m of MODS) {
+      const s = this.st[m], n = this.now[m], ok = s.available && s.dominant;
+      setText(n.val, ok ? label(s.dominant) : s.status);
+      n.row.classList.toggle('is-off', !ok);
+      const e = ok ? s.dominant : '';
+      if (n.emo !== e) {
+        n.emo = e; n.row.dataset.emotion = e;
+        if (e) n.row.dataset.flip = n.row.dataset.flip === 'a' ? 'b' : 'a';
+      }
+    }
   }
 
   // ---- lanes: emotion ribbons per signal, thickness = confidence, plus the agreement line ----
