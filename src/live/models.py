@@ -66,6 +66,13 @@ def synthetic_results(waveform: np.ndarray) -> Tuple[dict, dict]:
     return result(voice), result(words, text=_SIM_TRANSCRIPTS[words])
 
 
+def _short_error(exc: BaseException) -> str:
+    """Error type and a trimmed message for the health endpoint, with file paths removed."""
+    import re
+    message = re.sub(r"(/[^\s'\"]+)+", "<path>", str(exc)).strip()
+    return f"{type(exc).__name__}: {message}"[:160]
+
+
 def _download_missing_checkpoints() -> None:
     """A fresh host (Streamlit Cloud) has no weights yet: fetch the pinned ones once. No-op otherwise."""
     try:
@@ -90,6 +97,7 @@ class ModelService:
         self._loaded = threading.Event()           # set once loading finished (ok or not)
         self._simulation: Optional[bool] = None    # frozen by the first warm()
         self._status = {"audio": LOADING, "text": LOADING}
+        self._errors: Dict[str, str] = {}          # why a model failed to load (health shows it)
         self._slots = threading.BoundedSemaphore(settings.audio_workers)
         # Whisper's decoder and the fast tokenizer keep per-call state, so a
         # model is never run from two threads at once (matters when AUDIO_WORKERS > 1).
@@ -111,6 +119,11 @@ class ModelService:
             return {"audio": SIMULATION, "text": SIMULATION}
         with self._lock:
             return dict(self._status)
+
+    def load_errors(self) -> Dict[str, str]:
+        """{"audio": "OSError: ..."} for models that failed to load; empty when all is well."""
+        with self._lock:
+            return dict(self._errors)
 
     def wait_until_loaded(self, timeout: Optional[float] = None) -> bool:
         return self._loaded.wait(timeout)
@@ -147,10 +160,12 @@ class ModelService:
         try:
             loader()
             status = READY
-        except Exception:
+        except Exception as exc:
             # Load errors carry paths / library messages, never user data.
             logger.error("Live %s model failed to load; that modality is unavailable", name, exc_info=True)
             status = UNAVAILABLE
+            with self._lock:
+                self._errors[name] = _short_error(exc)
         with self._lock:
             self._status[name] = status
 

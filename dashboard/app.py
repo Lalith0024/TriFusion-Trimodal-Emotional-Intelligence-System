@@ -19,6 +19,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.setdefault("TRIFUSION_OUTER_GZIP", "1")   # Streamlit compresses responses itself
 
 from starlette.routing import Mount
 from streamlit.starlette import App

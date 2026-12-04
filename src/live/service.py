@@ -115,11 +115,15 @@ class LiveService:
 
     def health(self) -> dict:
         """Cheap by design: reads flags only, never touches a model."""
-        return {"status": "ok", "models": {
+        body = {"status": "ok", "models": {
             "vision": "browser",
             **self.models.statuses(),
             "agent": "llm" if os.getenv("GROQ_API_KEY") else "template",
         }}
+        errors = self.models.load_errors()
+        if errors:
+            body["errors"] = errors      # type and message only, no paths, no user data
+        return body
 
     def create_session(self) -> LiveSession:
         """Raises SessionCapReached when every slot is in use."""

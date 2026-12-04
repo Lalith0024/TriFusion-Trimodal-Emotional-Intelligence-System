@@ -70,6 +70,9 @@ SECURITY_HEADERS = {
 }
 # Already dense: gzip costs CPU on every request and saves under 15 % of these.
 NO_GZIP = (".onnx", ".tflite", ".png")
+# Mounted inside Streamlit (dashboard/app.py), whose own gzip middleware wraps every
+# response: compressing here as well makes it fail, so this app leaves gzip to Streamlit.
+OUTER_GZIP = os.getenv("TRIFUSION_OUTER_GZIP", "").strip().lower() in ("1", "true")
 
 
 class SecurityHeaders:
@@ -82,7 +85,8 @@ class SecurityHeaders:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        csp = DOCS_CSP if scope["path"] == "/docs" else CSP
+        path = scope["path"][len(scope.get("root_path", "")):] if scope["path"].startswith(scope.get("root_path", "")) else scope["path"]
+        csp = DOCS_CSP if path == "/docs" else CSP   # also when mounted under a prefix (Streamlit)
 
         async def send_with_headers(message):
             if message["type"] == "http.response.start":
@@ -117,7 +121,7 @@ class Frontend(StaticFiles):
     """
 
     async def get_response(self, path, scope):
-        if (path.endswith(".wasm") and scope["method"] in ("GET", "HEAD")
+        if (not OUTER_GZIP and path.endswith(".wasm") and scope["method"] in ("GET", "HEAD")
                 and "gzip" in Headers(scope=scope).get("accept-encoding", "")):
             try:
                 full_path, stat_result = await anyio.to_thread.run_sync(self.lookup_path, path + ".gz")
@@ -173,7 +177,8 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
-app.add_middleware(Compress)
+if not OUTER_GZIP:
+    app.add_middleware(Compress)
 app.add_middleware(SecurityHeaders)   # added last = outermost: also covers error responses
 
 app.include_router(live_router)       # first: it owns GET /api/v1/health

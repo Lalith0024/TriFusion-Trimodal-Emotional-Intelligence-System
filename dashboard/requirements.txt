@@ -6,7 +6,9 @@ torch
 transformers>=4.40.0
 openai-whisper
 numpy>=1.26.4
-fastapi>=0.111.0
+# Streamlit 1.56's gzip middleware breaks on file responses with Starlette 1.10: pin the tested pair.
+fastapi==0.136.1
+starlette==1.0.0
 pydantic>=2.7.1
 langgraph>=0.1.4
 langchain-core>=0.2.0
