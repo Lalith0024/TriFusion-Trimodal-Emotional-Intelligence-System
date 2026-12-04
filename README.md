@@ -109,7 +109,7 @@ Crisis language is matched by regex before anything else. Sessions are capped at
 | Browser | Vanilla JS (no framework, no build step), MediaPipe Tasks Vision (BlazeFace), ONNX Runtime Web (wasm, in a Web Worker), AudioWorklet |
 | Server | Python 3.11, FastAPI + Uvicorn, PyTorch (CPU), Hugging Face Transformers, OpenAI Whisper |
 | Agent | LangGraph, LangChain Groq (`openai/gpt-oss-20b`), Pydantic structured output |
-| Ops | Docker (CPU-only, multi-stage), strict CSP and security headers, one process, no database needed for the live app |
+| Ops | Hosted free on Streamlit Community Cloud (an `st.App` mounts the FastAPI app), Docker (CPU-only, multi-stage), strict CSP and security headers, one process, no database |
 
 ## Run it locally
 
@@ -135,6 +135,16 @@ docker compose up --build api   # http://localhost:8000
 ```
 
 The image is CPU-only and starts the web app above on port 7860, with the models baked in.
+
+</details>
+
+<details>
+<summary><b>Deploy free on Streamlit Community Cloud</b></summary>
+
+1. On [share.streamlit.io](https://share.streamlit.io), create an app from this repo with main file `dashboard/app.py`. It installs `dashboard/requirements.txt` (CPU-only torch).
+2. In the app's **Settings → Secrets**, add `GROQ_API_KEY = "..."` (optional; without it the agent uses templates).
+3. The models download on first start (about 900 MB, a few minutes). `/~/+/trifusion/api/v1/health` says when voice and words are ready.
+4. After pushing Python changes, use **Reboot app**: the server process does not restart by itself.
 
 </details>
 
@@ -186,7 +196,7 @@ Only measured figures are listed. Anything still to measure says so.
 | Voice model accuracy | being measured | Pretrained `superb/wav2vec2-base-superb-er` (4 classes), not fine-tuned by us |
 | Words model accuracy | being measured | Pretrained `SamLowe/roberta-base-go_emotions`, mapped to the 8 shared emotions |
 | Fusion / incongruence vs. human labels | being measured | No labelled multimodal test set yet |
-| Server latency per clip, multi-user | being measured | Default: 3 live sessions, 1 inference at a time |
+| Server time per 5 s clip | 1.5–2.4 s | Voice + transcript + words emotion, on the free Streamlit Cloud CPU, one user. Up to 3 live sessions, 1 inference at a time |
 
 <details>
 <summary><b>Models in detail</b></summary>
