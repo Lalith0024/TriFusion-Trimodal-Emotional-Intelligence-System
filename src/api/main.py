@@ -162,7 +162,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title="TriFusion API",
     description="Trimodal emotion AI: face, voice and words fused live, with a LangGraph wellness agent.",
-    version="1.0.0",
+    version="1.1.0",
     docs_url="/docs",
     redoc_url=None,
     lifespan=lifespan,

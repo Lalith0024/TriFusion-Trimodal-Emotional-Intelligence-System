@@ -39,7 +39,7 @@ def test_header_csp_matches_the_meta_tag_and_limits_embedding(client):
 def test_api_responses_are_never_cached_and_api_routes_win_over_static(client):
     for path in ("/health", "/api/v1/health", "/openapi.json", "/no-such-file"):
         assert client.get(path).headers["cache-control"] == "no-store", path
-    assert client.get("/health").json() == {"status": "ok", "service": "trifusion", "version": "1.0.0"}
+    assert client.get("/health").json() == {"status": "ok", "service": "trifusion", "version": "1.1.0"}
     assert client.get("/api/v1/health").json()["status"] == "ok"
     assert set(client.get("/api/v1/health").json()["models"]) >= {"vision", "audio", "text", "agent"}
 
